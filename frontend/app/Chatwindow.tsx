@@ -1,8 +1,6 @@
 'use client';
-import { useState, useRef, useEffect } from 'react';
-import Image from 'next/image';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Send, ShoppingCart, X, Trash2, Sparkles } from 'lucide-react';
 import MessageBubble from './Messagebubble';
 
 interface Product {
@@ -21,13 +19,14 @@ interface Message {
   content: string;
   products?: Product[];
   toolCalls?: { tool: string; args: Record<string, unknown> }[];
+  isError?: boolean;
 }
 
 const SUGGESTIONS = [
-  '🎂 Birthday gift under Rs. 3000',
-  '🍫 Chocolates delivery Colombo',
-  '💐 Flowers for anniversary',
-  '🎁 Corporate gifts bulk order',
+  { icon: '🎂', text: 'Birthday gift under Rs. 3,000' },
+  { icon: '🍫', text: 'Premium chocolates to Colombo' },
+  { icon: '💐', text: 'Flowers for anniversary' },
+  { icon: '🎁', text: 'Corporate gift hampers' },
 ];
 
 const BACKEND = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://127.0.0.1:5000';
@@ -37,75 +36,121 @@ export default function ChatWindow() {
     {
       role: 'assistant',
       content: 'ආයුබෝවන්! 👋 මම Kapi — ඔයාගේ Kapruka shopping assistant. ඔයාට gifts, groceries, flowers, හෝ ඕනෑම දෙයක් order කරන්න help කරන්නම්! කොහොමද ඔයාට help කරන්නේ? 🛍️',
-    }
+    },
   ]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [cart, setCart] = useState<Product[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const [status, setStatus] = useState<'connected' | 'checking' | 'error'>('checking');
+  const bottomRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
+  /* ── Health check ── */
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const check = async () => {
+      try {
+        const r = await fetch(`${BACKEND}/api/health`, { signal: AbortSignal.timeout(5000) });
+        setStatus(r.ok ? 'connected' : 'error');
+      } catch {
+        setStatus('error');
+      }
+    };
+    check();
+    const id = setInterval(check, 30000);
+    return () => clearInterval(id);
+  }, []);
+
+  /* ── Auto-scroll ── */
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, loading]);
+
+  /* ── Textarea auto-height ── */
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (el) {
+      el.style.height = 'auto';
+      el.style.height = Math.min(el.scrollHeight, 120) + 'px';
+    }
+  }, [input]);
 
   const parseProducts = (content: string): Product[] => {
     try {
-      const jsonMatch = content.match(/```json\n([\s\S]*?)\n```/);
-      if (jsonMatch) {
-        const data = JSON.parse(jsonMatch[1]);
-        if (Array.isArray(data)) return data;
-        if (data.products) return data.products;
+      const m = content.match(/```json\n([\s\S]*?)\n```/);
+      if (m) {
+        const d = JSON.parse(m[1]);
+        return Array.isArray(d) ? d : d.products || [];
       }
-    } catch {}
+    } catch { /* ignore */ }
     return [];
   };
 
-  const sendMessage = async (text?: string) => {
-    const userText = text || input.trim();
-    if (!userText || loading) return;
+  const sendMessage = useCallback(
+    async (text?: string) => {
+      const userText = text || input.trim();
+      if (!userText || loading) return;
+      setInput('');
 
-    setInput('');
-    const userMsg: Message = { role: 'user', content: userText };
-    setMessages(prev => [...prev, userMsg]);
-    setLoading(true);
+      const userMsg: Message = { role: 'user', content: userText };
+      setMessages((prev) => [...prev, userMsg]);
+      setLoading(true);
 
-    try {
-      const apiMessages = [...messages, userMsg].map(m => ({
-        role: m.role,
-        content: m.content,
-      }));
+      try {
+        const apiMsgs = [...messages, userMsg].map((m) => ({
+          role: m.role,
+          content: m.content,
+        }));
 
-      const res = await fetch(`${BACKEND}/api/chat`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages: apiMessages }),
-      });
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 60000);
 
-      const data = await res.json();
+        const res = await fetch(`${BACKEND}/api/chat`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ messages: apiMsgs }),
+          signal: ctrl.signal,
+        });
+        clearTimeout(timer);
 
-      if (data.error) throw new Error(data.error);
+        if (!res.ok) throw new Error(`Server ${res.status}`);
+        const data = await res.json();
+        if (data.error) throw new Error(data.error);
 
-      const products = parseProducts(data.reply);
-      const cleanContent = data.reply.replace(/```json\n[\s\S]*?\n```/g, '').trim();
+        const products = parseProducts(data.reply);
+        const clean = data.reply.replace(/```json\n[\s\S]*?\n```/g, '').trim();
 
-      setMessages(prev => [...prev, {
-        role: 'assistant',
-        content: cleanContent,
-        products: products.length > 0 ? products : undefined,
-        toolCalls: data.tool_calls || [],
-      }]);
-    } catch (err: unknown) {
-      const errorMessage = err instanceof Error ? err.message : 'Unknown error';
-      setMessages(prev => [...prev, {
-        role: 'assistant',
-        content: `Sorry machan, error එකක් ආවා 😅 Backend running ද check කරන්න! (${errorMessage})`,
-      }]);
-    } finally {
-      setLoading(false);
-    }
-  };
+        setMessages((prev) => [
+          ...prev,
+          {
+            role: 'assistant',
+            content: clean,
+            products: products.length > 0 ? products : undefined,
+            toolCalls: data.tool_calls || [],
+            isError: data.had_error || false,
+          },
+        ]);
+        setStatus('connected');
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : 'Unknown error';
+        const isNet = msg.includes('Failed to fetch') || msg.includes('abort');
+        setMessages((prev) => [
+          ...prev,
+          {
+            role: 'assistant',
+            content: isNet
+              ? 'Unable to reach the server. Please make sure the backend is running on port 5000 and try again.'
+              : `Something went wrong. ${msg}`,
+            isError: true,
+          },
+        ]);
+        if (isNet) setStatus('error');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [input, loading, messages],
+  );
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -115,211 +160,252 @@ export default function ChatWindow() {
   };
 
   const addToCart = (product: Product) => {
-    setCart(prev => [...prev, product]);
+    setCart((p) => [...p, product]);
     setCartOpen(true);
   };
 
-  const cartTotal = cart.reduce((sum, p) => sum + (p.price || 0), 0);
+  const cartTotal = cart.reduce((s, p) => s + (p.price || 0), 0);
+
+  const statusLabel =
+    status === 'connected' ? 'Online' : status === 'checking' ? 'Connecting' : 'Offline';
+  const statusClass =
+    status === 'connected' ? 'online' : status === 'checking' ? 'checking' : 'offline';
 
   return (
-    <div className="relative flex h-screen w-full overflow-hidden" style={{ zIndex: 1 }}>
+    <div className="app-root">
+      <div className="grid-overlay" />
 
-      {/* Background grid */}
-      <div className="absolute inset-0 opacity-5" style={{
-        backgroundImage: 'linear-gradient(rgba(255,255,255,0.1) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.1) 1px, transparent 1px)',
-        backgroundSize: '50px 50px',
-        zIndex: 0
-      }} />
-
-      {/* Main chat area */}
-      <div className="flex flex-col flex-1 h-full relative z-10">
-
-        {/* Header */}
-        <div className="glass-strong px-6 py-4 flex items-center justify-between"
-          style={{ borderBottom: '1px solid rgba(255,255,255,0.1)', borderRadius: 0 }}>
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl flex items-center justify-center text-xl font-bold shadow-lg"
-              style={{ background: 'linear-gradient(135deg, #F5A623, #00C9A7)' }}>
+      <div className="app-main">
+        {/* ═══ HEADER ═══ */}
+        <header className="header-frame">
+          <div className="header-left">
+            <div className="header-logo">
               K
+              <div className={`header-status-dot ${statusClass}`} />
             </div>
-            <div>
-              <h1 className="font-semibold text-white flex items-center gap-2">
-                Kapi <Sparkles size={14} className="text-yellow-400" />
+            <div className="header-info">
+              <h1>
+                Kapi
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="#FFBF4A" stroke="none">
+                  <path d="M12 2L14.09 8.26L21 9.27L16 14.14L17.18 21.02L12 17.77L6.82 21.02L8 14.14L3 9.27L9.91 8.26L12 2Z" />
+                </svg>
               </h1>
-              <p className="text-xs" style={{ color: 'rgba(255,255,255,0.5)' }}>
-                Kapruka AI Shopping Assistant
-              </p>
+              <p>Kapruka AI Shopping Assistant</p>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs"
-              style={{ background: 'rgba(0,201,167,0.1)', border: '1px solid rgba(0,201,167,0.2)', color: '#00C9A7' }}>
-              <div className="w-1.5 h-1.5 rounded-full bg-current animate-pulse" />
-              Live
+          <div className="header-right">
+            <div className={`status-badge ${statusClass}`}>
+              <div className="status-badge-dot" />
+              {statusLabel}
             </div>
 
-            <button onClick={() => setCartOpen(!cartOpen)}
-              className="relative p-2.5 rounded-xl transition-all"
-              style={{ background: 'rgba(245,166,35,0.1)', border: '1px solid rgba(245,166,35,0.2)' }}>
-              <ShoppingCart size={18} style={{ color: '#F5A623' }} />
-              {cart.length > 0 && (
-                <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full text-xs flex items-center justify-center text-white font-bold"
-                  style={{ background: '#F5A623', fontSize: '10px' }}>
-                  {cart.length}
-                </span>
-              )}
+            <a
+              href="https://github.com/kapruka/mcp"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="github-btn"
+              title="View Kapruka MCP GitHub"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z" />
+              </svg>
+            </a>
+
+            <button className="cart-btn" onClick={() => setCartOpen(!cartOpen)}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="9" cy="21" r="1" />
+                <circle cx="20" cy="21" r="1" />
+                <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" />
+              </svg>
+              {cart.length > 0 && <span className="cart-badge">{cart.length}</span>}
             </button>
           </div>
-        </div>
+        </header>
 
-        {/* Messages */}
-        <div className="flex-1 overflow-y-auto px-4 py-6 space-y-2">
+        {/* ═══ MESSAGES ═══ */}
+        <div className="messages-frame">
           {messages.map((msg, i) => (
             <MessageBubble key={i} message={msg} onAddToCart={addToCart} />
           ))}
 
-          {/* Loading indicator */}
           {loading && (
-            <motion.div className="flex justify-start mb-4"
-              initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
-              <div className="flex items-center gap-2 mb-1">
-                <div className="w-6 h-6 rounded-full flex items-center justify-center text-sm"
-                  style={{ background: 'linear-gradient(135deg, #F5A623, #00C9A7)' }}>K</div>
-                <div className="px-4 py-3 rounded-2xl rounded-tl-sm flex items-center gap-1.5"
-                  style={{ background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(255,255,255,0.12)' }}>
-                  {[0,1,2].map(i => (
-                    <div key={i} className="w-2 h-2 rounded-full typing-dot"
-                      style={{ background: '#F5A623', animationDelay: `${i * 0.2}s` }} />
-                  ))}
+            <div className="typing-row">
+              <div className="typing-inner">
+                <div className="msg-avatar normal">K</div>
+                <div className="typing-dots">
+                  <div className="typing-dot" />
+                  <div className="typing-dot" />
+                  <div className="typing-dot" />
                 </div>
               </div>
-            </motion.div>
+            </div>
           )}
-          <div ref={messagesEndRef} />
+
+          <div ref={bottomRef} />
         </div>
 
-        {/* Suggestions */}
+        {/* ═══ SUGGESTIONS ═══ */}
         {messages.length === 1 && (
-          <div className="px-4 pb-3 flex gap-2 overflow-x-auto">
+          <div className="suggestions-frame">
             {SUGGESTIONS.map((s, i) => (
-              <button key={i} onClick={() => sendMessage(s)}
-                className="shrink-0 px-3 py-1.5 rounded-full text-xs transition-all whitespace-nowrap"
-                style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.12)', color: 'rgba(255,255,255,0.7)' }}
-                onMouseEnter={e => (e.currentTarget.style.borderColor = 'rgba(245,166,35,0.4)')}
-                onMouseLeave={e => (e.currentTarget.style.borderColor = 'rgba(255,255,255,0.12)')}>
-                {s}
+              <button
+                key={i}
+                className="suggestion-pill"
+                onClick={() => sendMessage(`${s.icon} ${s.text}`)}
+              >
+                <span className="pill-icon">{s.icon}</span>
+                <span>{s.text}</span>
               </button>
             ))}
           </div>
         )}
 
-        {/* Input area */}
-        <div className="glass-strong px-4 py-4" style={{ borderTop: '1px solid rgba(255,255,255,0.1)', borderRadius: 0 }}>
-          <div className="flex items-end gap-3">
+        {/* ═══ INPUT ═══ */}
+        <div className="input-frame">
+          <div className="input-row">
             <textarea
-              ref={inputRef}
+              ref={textareaRef}
               value={input}
-              onChange={e => setInput(e.target.value)}
+              onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
               placeholder="Message Kapi... (Sinhala, English, Singlish OK!)"
               rows={1}
-              className="flex-1 resize-none rounded-2xl px-4 py-3 text-sm text-white placeholder-white/30 input-glow transition-all"
-              style={{
-                background: 'rgba(255,255,255,0.07)',
-                border: '1px solid rgba(255,255,255,0.15)',
-                outline: 'none',
-                maxHeight: '120px',
-                fontFamily: 'Inter, sans-serif',
-              }}
+              className="input-box"
             />
             <button
               onClick={() => sendMessage()}
               disabled={!input.trim() || loading}
-              className="p-3 rounded-2xl font-medium transition-all disabled:opacity-40"
-              style={{ background: 'linear-gradient(135deg, #F5A623, #E8940F)', color: '#000' }}>
-              <Send size={18} />
+              className={`send-btn ${input.trim() && !loading ? 'active' : 'inactive'}`}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="22" y1="2" x2="11" y2="13" />
+                <polygon points="22 2 15 22 11 13 2 9 22 2" />
+              </svg>
             </button>
           </div>
-          <p className="text-center text-xs mt-2" style={{ color: 'rgba(255,255,255,0.25)' }}>
-            Powered by Kapruka MCP × Groq LLaMA
+          <p className="input-footer">
+            Powered by{' '}
+            <a
+              href="https://github.com/kapruka/mcp"
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{ color: 'inherit', textDecoration: 'underline' }}
+            >
+              Kapruka MCP
+            </a>{' '}
+            × Gemini AI
           </p>
         </div>
       </div>
 
-      {/* Cart sidebar */}
+      {/* ═══ CART SIDEBAR ═══ */}
       <AnimatePresence>
         {cartOpen && (
-          <motion.div
-            initial={{ x: 320, opacity: 0 }}
-            animate={{ x: 0, opacity: 1 }}
-            exit={{ x: 320, opacity: 0 }}
-            transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-            className="glass-strong w-80 h-full flex flex-col"
-            style={{ borderLeft: '1px solid rgba(255,255,255,0.1)' }}
-          >
-            <div className="flex items-center justify-between px-5 py-4"
-              style={{ borderBottom: '1px solid rgba(255,255,255,0.1)' }}>
-              <h2 className="font-semibold text-white flex items-center gap-2">
-                <ShoppingCart size={16} style={{ color: '#F5A623' }} />
-                Cart ({cart.length})
-              </h2>
-              <button onClick={() => setCartOpen(false)} className="text-white/40 hover:text-white transition-colors">
-                <X size={18} />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3">
-              {cart.length === 0 ? (
-                <div className="text-center text-white/30 text-sm mt-8">
-                  <ShoppingCart size={32} className="mx-auto mb-3 opacity-30" />
-                  Cart empty machan!
-                </div>
-              ) : (
-                cart.map((item, i) => (
-                  <div key={i} className="glass-card p-3 flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-lg overflow-hidden bg-white/5 shrink-0">
-                      {item.image ? (
-                        <Image
-                          src={item.image}
-                          alt={item.name}
-                          width={40}
-                          height={40}
-                          className="w-full h-full object-cover"
-                          unoptimized
-                        />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center text-lg">🛍️</div>
-                      )}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-white/80 text-xs truncate">{item.name}</p>
-                      <p className="gradient-text text-xs font-bold">Rs. {item.price?.toLocaleString()}</p>
-                    </div>
-                    <button onClick={() => setCart(prev => prev.filter((_, j) => j !== i))}
-                      className="text-white/30 hover:text-red-400 transition-colors">
-                      <Trash2 size={13} />
-                    </button>
-                  </div>
-                ))
-              )}
-            </div>
-
-            {cart.length > 0 && (
-              <div className="px-4 py-4" style={{ borderTop: '1px solid rgba(255,255,255,0.1)' }}>
-                <div className="flex justify-between items-center mb-3">
-                  <span className="text-white/50 text-sm">Total</span>
-                  <span className="gradient-text font-bold">Rs. {cartTotal.toLocaleString()}</span>
-                </div>
-                <button
-                  onClick={() => sendMessage(`I want to checkout these ${cart.length} items totaling Rs. ${cartTotal}. Please help me with delivery and payment.`)}
-                  className="w-full py-3 rounded-2xl font-semibold text-sm transition-all"
-                  style={{ background: 'linear-gradient(135deg, #F5A623, #E8940F)', color: '#000' }}>
-                  Checkout Now 🛒
+          <>
+            <motion.div
+              className="cart-overlay"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setCartOpen(false)}
+            />
+            <motion.div
+              className="cart-sidebar"
+              initial={{ x: 340 }}
+              animate={{ x: 0 }}
+              exit={{ x: 340 }}
+              transition={{ type: 'spring', damping: 28, stiffness: 220 }}
+            >
+              <div className="cart-header">
+                <h2>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#F5A623" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="9" cy="21" r="1" />
+                    <circle cx="20" cy="21" r="1" />
+                    <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" />
+                  </svg>
+                  Cart
+                  <span className="cart-count">{cart.length}</span>
+                </h2>
+                <button className="cart-close" onClick={() => setCartOpen(false)}>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <line x1="18" y1="6" x2="6" y2="18" />
+                    <line x1="6" y1="6" x2="18" y2="18" />
+                  </svg>
                 </button>
               </div>
-            )}
-          </motion.div>
+
+              <div className="cart-items">
+                {cart.length === 0 ? (
+                  <div className="cart-empty">
+                    <div className="cart-empty-icon">
+                      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.20)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                        <circle cx="9" cy="21" r="1" />
+                        <circle cx="20" cy="21" r="1" />
+                        <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" />
+                      </svg>
+                    </div>
+                    <p>Your cart is empty</p>
+                    <p className="sub">Browse products to get started</p>
+                  </div>
+                ) : (
+                  cart.map((item, i) => (
+                    <motion.div
+                      key={i}
+                      className="cart-item"
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: i * 0.04 }}
+                    >
+                      <div className="cart-item-img">
+                        {item.image ? (
+                          <img src={item.image} alt={item.name} />
+                        ) : (
+                          '🛍️'
+                        )}
+                      </div>
+                      <div className="cart-item-info">
+                        <div className="name">{item.name}</div>
+                        <div className="price">Rs. {item.price?.toLocaleString()}</div>
+                      </div>
+                      <button
+                        className="cart-item-remove"
+                        onClick={() => setCart((p) => p.filter((_, j) => j !== i))}
+                      >
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <polyline points="3 6 5 6 21 6" />
+                          <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                        </svg>
+                      </button>
+                    </motion.div>
+                  ))
+                )}
+              </div>
+
+              {cart.length > 0 && (
+                <div className="cart-footer">
+                  <div className="cart-total">
+                    <span className="label">Total</span>
+                    <span className="value">Rs. {cartTotal.toLocaleString()}</span>
+                  </div>
+                  <button
+                    className="checkout-btn"
+                    onClick={() =>
+                      sendMessage(
+                        `I want to checkout these ${cart.length} items totaling Rs. ${cartTotal}. Please help me with delivery and payment.`,
+                      )
+                    }
+                  >
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <rect x="1" y="4" width="22" height="16" rx="2" ry="2" />
+                      <line x1="1" y1="10" x2="23" y2="10" />
+                    </svg>
+                    Proceed to Checkout
+                  </button>
+                </div>
+              )}
+            </motion.div>
+          </>
         )}
       </AnimatePresence>
     </div>

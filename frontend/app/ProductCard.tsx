@@ -1,7 +1,5 @@
 'use client';
-import Image from 'next/image';
 import { motion } from 'framer-motion';
-import { ShoppingCart, Star, Truck } from 'lucide-react';
 
 interface Product {
   id?: string;
@@ -14,89 +12,98 @@ interface Product {
   url?: string;
 }
 
-interface ProductCardProps {
+interface Props {
   product: Product;
   onAddToCart?: (product: Product) => void;
 }
 
-export default function ProductCard({ product, onAddToCart }: ProductCardProps) {
+export default function ProductCard({ product, onAddToCart }: Props) {
   return (
     <motion.div
-      className="glass-card p-3 w-48 shrink-0 cursor-pointer"
-      whileHover={{ scale: 1.03 }}
+      className="product-card"
+      whileHover={{ scale: 1.02, y: -4 }}
       whileTap={{ scale: 0.98 }}
+      transition={{ type: 'spring', stiffness: 300, damping: 20 }}
     >
-      {/* Product Image */}
-      <div className="relative w-full h-36 rounded-xl overflow-hidden mb-3 bg-white/5">
+      {/* Image */}
+      <div className="product-img">
         {product.image ? (
-          <Image
+          <img
             src={product.image}
             alt={product.name}
-            fill
-            className="w-full h-full object-cover"
             onError={(e) => {
-              if (e.target instanceof HTMLImageElement) {
-                e.target.src = 'https://via.placeholder.com/150x150?text=🛍️';
-              }
+              (e.target as HTMLImageElement).style.display = 'none';
             }}
-            unoptimized
           />
         ) : (
-          <div className="w-full h-full flex items-center justify-center text-4xl">🛍️</div>
-        )}
-        {product.category && (
-          <div className="absolute top-2 left-2 px-2 py-0.5 rounded-full text-xs font-medium"
-            style={{ background: 'rgba(245,166,35,0.2)', border: '1px solid rgba(245,166,35,0.4)', color: '#F5A623' }}>
-            {product.category}
+          <div className="product-img-placeholder">
+            <div className="product-img-placeholder-inner">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFC700" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
+                <line x1="3" y1="6" x2="21" y2="6" />
+                <path d="M16 10a4 4 0 0 1-8 0" />
+              </svg>
+            </div>
           </div>
         )}
+        {product.category && <div className="product-category">{product.category}</div>}
       </div>
 
-      {/* Product Info */}
-      <div className="space-y-1.5">
-        <p className="text-white/90 text-sm font-medium leading-tight line-clamp-2">{product.name}</p>
+      {/* Info */}
+      <div className="product-info">
+        <div className="product-name">{product.name}</div>
 
-        {product.rating && (
-          <div className="flex items-center gap-1">
-            <Star size={11} className="text-yellow-400 fill-yellow-400" />
-            <span className="text-white/50 text-xs">{product.rating}</span>
+        {product.rating != null && (
+          <div className="product-rating">
+            {[...Array(5)].map((_, i) => (
+              <svg
+                key={i}
+                width="11"
+                height="11"
+                viewBox="0 0 24 24"
+                fill={i < Math.round(product.rating!) ? '#FFBF4A' : 'none'}
+                stroke={i < Math.round(product.rating!) ? '#FFBF4A' : 'rgba(255,255,255,0.15)'}
+                strokeWidth="2"
+              >
+                <path d="M12 2L14.09 8.26L21 9.27L16 14.14L17.18 21.02L12 17.77L6.82 21.02L8 14.14L3 9.27L9.91 8.26L12 2Z" />
+              </svg>
+            ))}
+            <span>{product.rating}</span>
           </div>
         )}
 
-        <div className="flex items-center justify-between">
-          <span className="gradient-text font-bold text-sm">
-            Rs. {product.price?.toLocaleString()}
-          </span>
+        <div className="product-price">
+          <span className="currency">Rs.</span>
+          <span className="amount">{product.price?.toLocaleString()}</span>
         </div>
 
         {product.delivery && (
-          <div className="flex items-center gap-1 text-white/40 text-xs">
-            <Truck size={10} />
+          <div className="product-delivery">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="1" y="3" width="15" height="13" />
+              <polygon points="16 8 20 8 23 11 23 16 16 16 16 8" />
+              <circle cx="5.5" cy="18.5" r="2.5" />
+              <circle cx="18.5" cy="18.5" r="2.5" />
+            </svg>
             <span>{product.delivery}</span>
           </div>
         )}
 
-        <div className="flex gap-1.5 pt-1">
-          <button
-            onClick={() => onAddToCart?.(product)}
-            className="flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg text-xs font-medium transition-all"
-            style={{ background: 'rgba(245,166,35,0.15)', border: '1px solid rgba(245,166,35,0.3)', color: '#F5A623' }}
-            onMouseEnter={e => (e.currentTarget.style.background = 'rgba(245,166,35,0.25)')}
-            onMouseLeave={e => (e.currentTarget.style.background = 'rgba(245,166,35,0.15)')}
-          >
-            <ShoppingCart size={11} />
-            Add
+        <div className="product-actions">
+          <button className="product-btn add-btn" onClick={() => onAddToCart?.(product)}>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <line x1="12" y1="5" x2="12" y2="19" />
+              <line x1="5" y1="12" x2="19" y2="12" />
+            </svg>
+            Add to Cart
           </button>
           {product.url && (
-            <a
-              href={product.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-2 py-1.5 rounded-lg text-xs font-medium transition-all"
-              style={{ background: 'rgba(0,201,167,0.15)', border: '1px solid rgba(0,201,167,0.3)', color: '#00C9A7' }}
-              onMouseEnter={e => (e.currentTarget.style.background = 'rgba(0,201,167,0.25)')}
-              onMouseLeave={e => (e.currentTarget.style.background = 'rgba(0,201,167,0.15)')}
-            >
+            <a href={product.url} target="_blank" rel="noopener noreferrer" className="product-btn view-btn">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                <polyline points="15 3 21 3 21 9" />
+                <line x1="10" y1="14" x2="21" y2="3" />
+              </svg>
               View
             </a>
           )}
