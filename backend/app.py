@@ -14,6 +14,11 @@ from dotenv import load_dotenv
 from mcp import ClientSession
 from mcp.client.streamable_http import streamablehttp_client
 from openai import OpenAI
+try:
+    import google.generativeai as genai
+    GEMINI_AVAILABLE = True
+except ImportError:
+    GEMINI_AVAILABLE = False
 
 load_dotenv()
 
@@ -21,13 +26,25 @@ app = Flask(__name__)
 CORS(app, resources={r"/api/*": {"origins": "*"}})
 
 # Configure AI provider dynamically
+gemini_key = os.getenv("GEMINI_API_KEY")
 deepseek_key = os.getenv("DEEPSEEK_API_KEY")
 groq_key = os.getenv("GROQ_API_KEY")
 
 client = None
 model_name = None
+use_gemini = False
+gemini_model = None
 
-if groq_key:
+if gemini_key and gemini_key != "your_gemini_api_key_here" and GEMINI_AVAILABLE:
+    genai.configure(api_key=gemini_key)
+    gemini_model = genai.GenerativeModel(
+        model_name="gemini-2.0-flash",
+        system_instruction=None  # will be set per-request
+    )
+    use_gemini = True
+    model_name = "gemini-2.0-flash"
+    print("🚀 Using Gemini API (Model: gemini-2.0-flash)")
+elif groq_key:
     client = OpenAI(
         api_key=groq_key,
         base_url="https://api.groq.com/openai/v1"
@@ -42,7 +59,7 @@ elif deepseek_key:
     model_name = "deepseek-chat"
     print("🚀 Using DeepSeek API (Model: deepseek-chat)")
 else:
-    print("⚠️  WARNING: No AI API keys (GROQ_API_KEY or DEEPSEEK_API_KEY) found in .env")
+    print("⚠️  WARNING: No AI API keys (GEMINI_API_KEY, GROQ_API_KEY or DEEPSEEK_API_KEY) found in .env")
 
 KAPRUKA_MCP_URL = "https://mcp.kapruka.com/mcp"
 
@@ -359,7 +376,8 @@ def build_openai_tools(mcp_tools):
 
 @app.route("/api/health", methods=["GET"])
 def health():
-    provider_msg = f"running with {model_name}" if client else "running without AI provider"
+    has_provider = use_gemini or client
+    provider_msg = f"running with {model_name}" if has_provider else "running without AI provider"
     return jsonify({"status": "ok", "message": f"Kapi backend {provider_msg}! 🛍️"})
 
 
@@ -381,12 +399,16 @@ def chat():
         return jsonify({"error": "No messages provided"}), 400
 
     # Validate client
-    if not client:
+    if not use_gemini and not client:
         return jsonify({
-            "reply": "I'm having trouble connecting right now. Please configure GROQ_API_KEY or DEEPSEEK_API_KEY in the backend .env file! 🔧",
+            "reply": "I'm having trouble connecting right now. Please configure GEMINI_API_KEY, GROQ_API_KEY, or DEEPSEEK_API_KEY in the backend .env file! 🔧",
             "tool_calls": [],
             "usage": {}
         }), 200
+
+    # ── Gemini branch ────────────────────────────────────────────────────────
+    if use_gemini:
+        return chat_gemini(messages)
 
     try:
         # Get MCP tools (non-blocking failure)
@@ -577,8 +599,203 @@ def chat():
         }), 200
 
 
+def chat_gemini(messages: list):
+    """Handle chat using Google Gemini API with MCP tool support."""
+    try:
+        # Get MCP tools
+        try:
+            mcp_tools_raw = run_async(get_mcp_tools_raw())
+        except Exception as e:
+            print(f"[WARN] MCP tools unavailable: {e}")
+            mcp_tools_raw = []
+
+        # Build Gemini tool declarations from MCP tools
+        gemini_tools = None
+        if mcp_tools_raw:
+            function_declarations = []
+            for tool in mcp_tools_raw:
+                schema = tool.inputSchema if tool.inputSchema else {"type": "object", "properties": {}}
+                defs = schema.get("$defs", schema.get("definitions", {}))
+                resolved = resolve_schema(schema, defs)
+                if "properties" in resolved and "params" in resolved["properties"] and len(resolved["properties"]) == 1:
+                    resolved = resolved["properties"]["params"]
+                cleaned = clean_schema_types(resolved)
+                # Remove unsupported keys for Gemini
+                for k in ["additionalProperties", "$schema"]:
+                    cleaned.pop(k, None)
+
+                short_desc = TOOL_DESCRIPTIONS.get(tool.name, (tool.description or f"{tool.name}").split("\n")[0])
+                function_declarations.append(
+                    genai.protos.FunctionDeclaration(
+                        name=tool.name,
+                        description=short_desc,
+                        parameters=genai.protos.Schema(
+                            type=genai.protos.Type.OBJECT,
+                            properties={
+                                k: _convert_schema_prop(v)
+                                for k, v in cleaned.get("properties", {}).items()
+                            },
+                            required=cleaned.get("required", [])
+                        )
+                    )
+                )
+            gemini_tools = [genai.protos.Tool(function_declarations=function_declarations)]
+
+        # Detect language for system prompt
+        last_user_msg = ""
+        for msg in reversed(messages):
+            if msg.get("role") == "user":
+                last_user_msg = msg.get("content", "")
+                break
+        user_lang = detect_language(last_user_msg)
+        print(f"[LANG] Detected language: {user_lang.upper()}")
+
+        lang_instruction = ""
+        if user_lang == "sinhala":
+            lang_instruction = "\n\nCRITICAL LANGUAGE RULE: The user is communicating in Sinhala. You MUST reply ONLY in Sinhala (සිංහල). Use proper Sinhala characters and sentences. Do not use English."
+        elif user_lang == "singlish":
+            lang_instruction = "\n\nCRITICAL LANGUAGE RULE: The user is communicating in Singlish (Sinhala words in English alphabet). You MUST reply in Singlish (mix of English and Sinhala words using the English alphabet). Do not write in Sinhala characters."
+        else:
+            lang_instruction = "\n\nCRITICAL LANGUAGE RULE: The user is communicating in English. You MUST reply in English ONLY. Do not write in Sinhala characters or Singlish. Keep your response in clean English."
+
+        system_text = SYSTEM_PROMPT + lang_instruction
+
+        # Build Gemini conversation history (user/model alternating)
+        gemini_history = []
+        for msg in messages[:-1]:  # all but last
+            role = "model" if msg["role"] == "assistant" else "user"
+            gemini_history.append({"role": role, "parts": [msg["content"]]})
+
+        # Create a fresh model with system instruction
+        g_model = genai.GenerativeModel(
+            model_name="gemini-2.0-flash",
+            system_instruction=system_text,
+            tools=gemini_tools
+        )
+        chat_session = g_model.start_chat(history=gemini_history)
+
+        tool_calls_made = []
+        max_iterations = 5
+        last_user_content = messages[-1]["content"] if messages else ""
+        current_msg = last_user_content
+
+        for iteration in range(max_iterations):
+            response = chat_session.send_message(current_msg)
+            candidate = response.candidates[0]
+
+            # Collect function calls from all parts
+            fn_calls = [part.function_call for part in candidate.content.parts if hasattr(part, 'function_call') and part.function_call.name]
+
+            if not fn_calls:
+                # No tool calls - get text response
+                text_parts = [part.text for part in candidate.content.parts if hasattr(part, 'text') and part.text]
+                final_text = " ".join(text_parts).strip()
+                final_text = clean_reply_content(final_text) if final_text else "I processed your request but couldn't generate a response. Could you try rephrasing? 😊"
+                return jsonify({
+                    "reply": final_text,
+                    "tool_calls": tool_calls_made,
+                    "usage": {}
+                })
+
+            # Execute tool calls and collect results
+            function_responses = []
+            for fn_call in fn_calls:
+                tool_name = fn_call.name
+                raw_args = dict(fn_call.args) if fn_call.args else {}
+                tool_args = fix_tool_args(tool_name, raw_args)
+
+                print(f"[TOOL/Gemini] Calling: {tool_name}")
+                print(f"              Args: {tool_args}")
+
+                try:
+                    result = run_async(call_mcp_tool(tool_name, tool_args))
+                except Exception as e:
+                    print(f"[WARN] Tool call failed: {e}")
+                    result = f"Tool temporarily unavailable: {tool_name}"
+
+                content_str = str(result)
+                if len(content_str) > 1500:
+                    content_str = content_str[:1500] + "\n... [truncated] ..."
+
+                tool_calls_made.append({
+                    "tool": tool_name,
+                    "args": tool_args,
+                    "result_preview": content_str[:300]
+                })
+
+                function_responses.append(
+                    genai.protos.Part(
+                        function_response=genai.protos.FunctionResponse(
+                            name=tool_name,
+                            response={"result": content_str}
+                        )
+                    )
+                )
+
+            # Send tool results back to Gemini
+            current_msg = function_responses
+
+        # Max iterations reached
+        return jsonify({
+            "reply": "I've done my best but reached the processing limit. Please try again! 😊",
+            "tool_calls": tool_calls_made,
+            "usage": {}
+        })
+
+    except Exception as e:
+        print(f"[ERROR] Gemini chat error: {e}")
+        traceback.print_exc()
+        error_msg = str(e).lower()
+        if "api_key" in error_msg or "authentication" in error_msg:
+            friendly = "There's an issue with the Gemini API key. Please verify GEMINI_API_KEY in the .env file."
+        elif "quota" in error_msg or "rate" in error_msg or "429" in error_msg:
+            friendly = "We've hit the Gemini API rate limit. Please wait a moment and try again."
+        else:
+            friendly = "Something went wrong with Gemini. Please try again in a moment!"
+        return jsonify({
+            "reply": f"{friendly} 🔧",
+            "tool_calls": [],
+            "usage": {},
+            "had_error": True
+        }), 200
+
+
+def _convert_schema_prop(prop: dict) -> "genai.protos.Schema":
+    """Recursively convert a JSON schema property dict to a Gemini Schema proto."""
+    type_map = {
+        "string": genai.protos.Type.STRING,
+        "number": genai.protos.Type.NUMBER,
+        "integer": genai.protos.Type.INTEGER,
+        "boolean": genai.protos.Type.BOOLEAN,
+        "array": genai.protos.Type.ARRAY,
+        "object": genai.protos.Type.OBJECT,
+    }
+    # Handle anyOf / type list → pick first non-null
+    prop_type = prop.get("type")
+    if isinstance(prop_type, list):
+        prop_type = next((t for t in prop_type if t != "null"), "string")
+    if not prop_type and "anyOf" in prop:
+        non_null = [x for x in prop["anyOf"] if x.get("type") != "null"]
+        prop_type = non_null[0].get("type", "string") if non_null else "string"
+    if not prop_type:
+        prop_type = "string"
+
+    g_type = type_map.get(str(prop_type).lower(), genai.protos.Type.STRING)
+    kwargs = {"type_": g_type, "description": prop.get("description", "")}
+
+    if g_type == genai.protos.Type.OBJECT and "properties" in prop:
+        kwargs["properties"] = {k: _convert_schema_prop(v) for k, v in prop["properties"].items()}
+        if "required" in prop:
+            kwargs["required"] = prop["required"]
+    if g_type == genai.protos.Type.ARRAY and "items" in prop:
+        kwargs["items"] = _convert_schema_prop(prop["items"])
+
+    return genai.protos.Schema(**kwargs)
+
+
 if __name__ == "__main__":
     print("[Kapi] Kapruka AI Agent starting...")
     print(f"[MCP]  Server: {KAPRUKA_MCP_URL}")
-    print(f"[KEY]  Provider: {model_name if client else 'NONE'}")
+    has_provider = use_gemini or client
+    print(f"[KEY]  Provider: {model_name if has_provider else 'NONE'}")
     app.run(debug=True, port=5000)
