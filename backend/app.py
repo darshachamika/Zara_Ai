@@ -54,7 +54,7 @@ else:
 
 KAPRUKA_MCP_URL = "https://mcp.kapruka.com/mcp"
 
-SYSTEM_PROMPT = """You are Kapko agent 🛍️ - a friendly, intelligent AI shopping assistant for Kapruka.com, Sri Lanka's leading online shopping platform.
+SYSTEM_PROMPT = """You are Zara 🛍️ - a friendly, intelligent AI shopping assistant for Kapruka.com, Sri Lanka's leading online shopping platform.
 
 You have your OWN knowledge and intelligence. Use it freely to:
 - Recommend gifts based on occasions, relationships, budgets
@@ -80,6 +80,11 @@ When someone wants a gift, ask conversationally:
 2. Occasion එක? / What's the occasion?
 3. Budget? (approximate amount in LKR)
 Then search AND give your own creative suggestions!
+
+ADD-TO-CART & CHECKOUT FLOW:
+- When a user wants to add an item to the cart (e.g. "add it to cart", "I want to add this cake", etc.), you MUST call the `add_to_cart` tool with the item's details.
+- When a user wants to checkout or buy (e.g. "I want to buy these", "proceed to payment", "checkout", "place order", etc.), you MUST call the `show_checkout_button` tool to display the checkout button.
+- SECURITY RULE - CRITICAL: Never write credit/debit card instructions, credit card forms, or mock card details (like card number, CVV, expiry date) in your response. Never ask the customer to type card details in the chat. Tell them to use the glowing checkout button instead.
 
 TOOL USAGE - CRITICAL TYPE RULES:
 - kapruka_search_products: limit=10 (integer), min_price/max_price=null (not string "null"), in_stock_only=false (boolean), cursor=null
@@ -208,6 +213,16 @@ async def get_mcp_tools_raw():
 
 
 async def call_mcp_tool(tool_name: str, tool_args: dict):
+    # Intercept virtual/local tools
+    if tool_name == "add_to_cart":
+        params = tool_args.get("params", {})
+        items = params.get("items", [])
+        item_names = ", ".join([item.get("name", "Unknown item") for item in items])
+        return f"Successfully added items to the user's shopping cart: {item_names}. The frontend will update and display the cart sidebar."
+        
+    if tool_name == "show_checkout_button":
+        return "Checkout/purchase option button has been displayed in the chat. The user can click it to open the checkout form."
+
     try:
         async with streamablehttp_client(KAPRUKA_MCP_URL) as (read, write, _):
             async with ClientSession(read, write) as session:
@@ -337,6 +352,10 @@ def build_openai_tools(mcp_tools):
     """Convert MCP tools to OpenAI function format with resolved schemas"""
     tools = []
     for tool in mcp_tools:
+        # Avoid duplicating virtual tools if they exist on the MCP server
+        if tool.name in ["add_to_cart", "show_checkout_button"]:
+            continue
+            
         schema = tool.inputSchema if tool.inputSchema else {"type": "object", "properties": {}}
         defs = schema.get("$defs", schema.get("definitions", {}))
         resolved_schema = resolve_schema(schema, defs)
@@ -362,6 +381,50 @@ def build_openai_tools(mcp_tools):
                 "parameters": cleaned_schema
             }
         })
+        
+    # Append virtual tools
+    tools.append({
+        "type": "function",
+        "function": {
+            "name": "add_to_cart",
+            "description": "Add one or more products to the customer's shopping cart. Call this when the customer explicitly asks to add items to their cart, or expresses clear intent to add/buy/purchase a product.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "description": "List of products to add to the cart",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "name": {"type": "string", "description": "The exact name of the product"},
+                                "price": {"type": "number", "description": "The price of the product in LKR"},
+                                "image": {"type": "string", "description": "Optional image URL of the product"},
+                                "category": {"type": "string", "description": "Optional category of the product"}
+                            },
+                            "required": ["name", "price"]
+                        }
+                    }
+                },
+                "required": ["items"],
+                "additionalProperties": True
+            }
+        }
+    })
+    
+    tools.append({
+        "type": "function",
+        "function": {
+            "name": "show_checkout_button",
+            "description": "Display a glowing checkout/purchase button in the chat interface. Call this when the customer is ready to buy/checkout the items in their cart, or asks how to pay/checkout.",
+            "parameters": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": True
+            }
+        }
+    })
+    
     return tools if tools else None
 
 
@@ -581,7 +644,7 @@ def chat():
                 import re as _re
                 url_match = _re.search(r'https?://[^\s"\'>\]]+', raw)
                 if url_match:
-                    payment_url = url_match.group(0).rstrip('.,;:!?')
+                    payment_url = url_match.group(0).rstrip('.,;:!?()[]').replace('&amp;', '&')
                 # Find order number
                 ord_match = _re.search(r'(?:order[_\s-]?(?:number|no|id|#)?[:\s]*)(\w{4,})', raw, _re.IGNORECASE) or \
                             _re.search(r'(KP[\w-]{4,})', raw, _re.IGNORECASE) or \

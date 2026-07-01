@@ -1,10 +1,10 @@
 'use client';
-import { useState } from 'react';
+import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 interface TrackStep {
   label: string;
-  icon: JSX.Element;
+  icon: React.ReactNode;
   desc: string;
   shortLabel: string;
 }
@@ -175,6 +175,7 @@ export default function TrackingPanel({ onClose, initialOrderNumber = '' }: Prop
     <AnimatePresence>
       {/* Overlay */}
       <motion.div
+        key="tracking-overlay"
         className="fixed inset-0 bg-black/50 z-[60]"
         style={{ backdropFilter: 'blur(8px)' }}
         initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
@@ -183,6 +184,7 @@ export default function TrackingPanel({ onClose, initialOrderNumber = '' }: Prop
 
       {/* Panel — slides in from right on desktop, bottom sheet on mobile */}
       <motion.div
+        key="tracking-panel"
         className="fixed right-0 top-0 bottom-0 w-full sm:w-[480px] flex flex-col overflow-hidden z-[70]"
         style={{
           background: 'rgba(254,250,245,0.98)',
@@ -440,13 +442,13 @@ export default function TrackingPanel({ onClose, initialOrderNumber = '' }: Prop
                 {/* Divider */}
                 <div className="mx-5 border-t border-black/[0.06]" />
 
-                {/* Kapi says */}
+                {/* Zara says */}
                 <div className="mx-5 my-4 rounded-2xl px-4 py-3.5"
                   style={{ background: 'rgba(140,82,255,0.04)', border: '1px solid rgba(140,82,255,0.12)' }}>
                   <div className="flex items-center gap-2 mb-2">
                     <div className="w-5 h-5 rounded-md flex items-center justify-center text-[9px] font-bold text-white"
-                      style={{ background: 'linear-gradient(135deg, #8C52FF, #B57BFF)' }}>K</div>
-                    <span className="text-[11px] font-bold uppercase tracking-[0.06em] text-[#8C52FF]">Kapi&apos;s Update</span>
+                      style={{ background: 'linear-gradient(135deg, #7B2FFF, #FFD700)' }}>Z</div>
+                    <span className="text-[11px] font-bold uppercase tracking-[0.06em] text-[#8C52FF]">Zara&apos;s Update</span>
                   </div>
                   <p className="text-[12px] text-black/55 leading-relaxed">{result.rawText}</p>
                 </div>

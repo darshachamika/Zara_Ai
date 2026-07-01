@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Kapi — AI Shopping Assistant for Sri Lanka',
+  title: 'Zara — AI Shopping Assistant for Sri Lanka',
   description: 'Your AI-powered shopping companion for Kapruka.com. Search products, place orders, and track deliveries in English, Sinhala, or Singlish.',
 };
 

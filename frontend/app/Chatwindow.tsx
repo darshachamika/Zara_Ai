@@ -60,11 +60,42 @@ export default function ChatWindow() {
   const [orderNumber, setOrderNumber] = useState<string | null>(null);
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [autoFillNotice, setAutoFillNotice] = useState<string | null>(null);
+  const [orderHistory, setOrderHistory] = useState<any[]>([]);
+  const [selectedTrackingOrder, setSelectedTrackingOrder] = useState<string>('');
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [profile, setProfile] = useState<any>({ name: '', phone: '', email: '', city: '', address: '' });
   const bottomRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const langRef = useRef<HTMLDivElement>(null);
 
   const hasStarted = messages.length > 0;
+
+  // Load order history and profile
+  const loadHistoryAndProfile = useCallback(() => {
+    try {
+      const historyJson = localStorage.getItem('zara_order_history');
+      if (historyJson) {
+        setOrderHistory(JSON.parse(historyJson));
+      } else {
+        setOrderHistory([]);
+      }
+
+      const profileJson = localStorage.getItem('zara_profile');
+      if (profileJson) {
+        setProfile(JSON.parse(profileJson));
+      }
+    } catch (e) {
+      console.error('Error loading history/profile:', e);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadHistoryAndProfile();
+    window.addEventListener('zara_history_updated', loadHistoryAndProfile);
+    return () => {
+      window.removeEventListener('zara_history_updated', loadHistoryAndProfile);
+    };
+  }, [loadHistoryAndProfile]);
 
   /* ── Parse order summary from AI reply ── */
   const parseOrderSummary = useCallback((reply: string) => {
@@ -72,7 +103,7 @@ export default function ChatWindow() {
       reply.match(/https?:\/\/(?:www\.)?kapruka\.com[^\s"')\]<>]+/i) ||
       reply.match(/https?:\/\/[^\s"')\]<>]*kapruka[^\s"')\]<>]*/i);
     if (!payUrlMatch) return null;
-    const paymentUrl = payUrlMatch[0].replace(/[.,;:!?]+$/, '');
+    const paymentUrl = payUrlMatch[0].replace(/[.,;:!?()\]]+$/, '').replace(/&amp;/g, '&');
 
     const orderMatch =
       reply.match(/order\s*(?:number|no|#|id)[:\s]*([A-Z0-9][\w-]{3,})/i) ||
@@ -159,6 +190,26 @@ export default function ChatWindow() {
 
   /* ── Auto-fill cart when agent detects buy intent ── */
   const autoFillCart = useCallback((products: Product[], toolCalls: { tool: string; args: Record<string, unknown> }[]) => {
+    // 1. Check if the add_to_cart tool was explicitly called
+    const addToCartTool = toolCalls.find(tc => tc.tool === 'add_to_cart');
+    if (addToCartTool) {
+      const params = (addToCartTool.args?.params || addToCartTool.args || {}) as Record<string, any>;
+      const items = (params.items || []) as Product[];
+      if (items.length > 0) {
+        setCart(prev => {
+          const newItems = items.filter(p => !prev.some(e => e.name === p.name));
+          if (newItems.length > 0) {
+            setAutoFillNotice(`🛒 ${newItems.length} item${newItems.length > 1 ? 's' : ''} added to cart`);
+            setCartOpen(true);
+            return [...prev, ...newItems];
+          }
+          return prev;
+        });
+        return;
+      }
+    }
+
+    // 2. Legacy fallback intent detection
     const isAddIntent = toolCalls.some(tc =>
       tc.tool?.includes('add_to_cart') ||
       tc.tool?.includes('buy') ||
@@ -328,25 +379,51 @@ export default function ChatWindow() {
   const cartTotal = cart.reduce((s, p) => s + (p.price || 0), 0);
   const isOffline = status === 'error';
 
-  // Robot Logo SVG component for reuse
+  // Robot Logo SVG component combined with Kapruka Tree Logo
   const RobotLogo = ({ size = 24, color = '#FFD700' }: { size?: number; color?: string }) => (
     <svg width={size} height={size} viewBox="0 0 32 32" fill="none">
-      {/* Robot head */}
-      <rect x="7" y="9" width="18" height="13" rx="3" fill="white" fillOpacity="0.95"/>
-      {/* Eyes */}
-      <circle cx="12" cy="15" r="2.2" fill={color}/>
-      <circle cx="20" cy="15" r="2.2" fill={color}/>
-      {/* Eye shine */}
-      <circle cx="12.8" cy="14.2" r="0.7" fill="white"/>
-      <circle cx="20.8" cy="14.2" r="0.7" fill="white"/>
-      {/* Mouth/smile */}
-      <path d="M12 19.5 Q16 21.5 20 19.5" stroke={color} strokeWidth="1.4" strokeLinecap="round" fill="none"/>
-      {/* Antenna */}
-      <line x1="16" y1="9" x2="16" y2="5" stroke="white" strokeWidth="1.5" strokeLinecap="round"/>
-      <circle cx="16" cy="4" r="1.5" fill={color}/>
-      {/* Ears */}
-      <rect x="4" y="12" width="3" height="5" rx="1.5" fill="white" fillOpacity="0.7"/>
-      <rect x="25" y="12" width="3" height="5" rx="1.5" fill="white" fillOpacity="0.7"/>
+      {/* ── Kapruka Tree Canopy ── */}
+      {/* Left solid canopy (Kapruka Blue) */}
+      <path d="M16 1.5 C11 1.5 8 4.5 8 9.5 C8 11 12 11.5 16 11.5 Z" fill="#1b318f" />
+      {/* Split Trunk (Left Blue, Right Green) */}
+      <path d="M14.5 11.5 L14.5 14 L16 14 L16 11.5 Z" fill="#1b318f" />
+      <path d="M16 11.5 L16 14 L17.5 14 L17.5 11.5 Z" fill="#39a935" />
+      
+      {/* Right pixelated canopy (Kapruka Green & Blue) */}
+      {/* Col 1 (x=16.5) */}
+      <rect x="16.5" y="2.5" width="1.5" height="1.5" fill="#39a935" />
+      <rect x="16.5" y="5.5" width="1.5" height="1.5" fill="#1b318f" />
+      <rect x="16.5" y="8.5" width="1.5" height="1.5" fill="#39a935" />
+      {/* Col 2 (x=18.5) */}
+      <rect x="18.5" y="1.5" width="1.5" height="1.5" fill="#1b318f" />
+      <rect x="18.5" y="4.5" width="1.5" height="1.5" fill="#39a935" />
+      <rect x="18.5" y="7.5" width="1.5" height="1.5" fill="#1b318f" />
+      <rect x="18.5" y="10.5" width="1.5" height="1.5" fill="#39a935" />
+      {/* Col 3 (x=20.5) */}
+      <rect x="20.5" y="3.5" width="1.5" height="1.5" fill="#39a935" />
+      <rect x="20.5" y="6.5" width="1.5" height="1.5" fill="#1b318f" />
+      <rect x="20.5" y="9.5" width="1.5" height="1.5" fill="#39a935" />
+      {/* Col 4 (x=22.5) */}
+      <rect x="22.5" y="5.5" width="1.5" height="1.5" fill="#1b318f" />
+      <rect x="22.5" y="8.5" width="1.5" height="1.5" fill="#39a935" />
+
+      {/* ── Robot Head Chassis ── */}
+      <rect x="6" y="14" width="20" height="15" rx="4" fill="white" fillOpacity="0.95" stroke="#1b318f" strokeWidth="1" />
+      {/* Faceplate screen */}
+      <rect x="8" y="16" width="16" height="11" rx="2" fill="#0f172a" />
+      
+      {/* Eyes (Left Blue glow, Right Green glow) */}
+      <circle cx="12" cy="21.5" r="2.2" fill="#00D2FF" />
+      <circle cx="12.7" cy="20.7" r="0.7" fill="white" />
+      <circle cx="20" cy="21.5" r="2.2" fill="#00FF87" />
+      <circle cx="20.7" cy="20.7" r="0.7" fill="white" />
+
+      {/* Smile */}
+      <path d="M12.5 24.5 Q16 26.5 19.5 24.5" stroke={color} strokeWidth="1.2" strokeLinecap="round" fill="none" />
+      
+      {/* Ears (Kapruka colored) */}
+      <rect x="3" y="18" width="3" height="7" rx="1.5" fill="#1b318f" />
+      <rect x="26" y="18" width="3" height="7" rx="1.5" fill="#39a935" />
     </svg>
   );
 
@@ -424,7 +501,7 @@ export default function ChatWindow() {
             </div>
           </div>
           <div>
-            <h1 className="font-extrabold text-[18px] text-white leading-none" style={{ fontFamily: 'Nunito, sans-serif' }}>Kapi</h1>
+            <h1 className="font-extrabold text-[18px] text-white leading-none" style={{ fontFamily: 'Nunito, sans-serif' }}>Zara</h1>
             <div className="flex items-center gap-1.5 mt-1">
               <span className={`w-2 h-2 rounded-full flex-shrink-0 ${isOffline ? 'bg-red-400' : 'bg-yellow-400 animate-blink'}`} />
               <span className={`text-[11px] font-semibold ${isOffline ? 'text-red-400' : 'text-yellow-400'}`}>
@@ -479,7 +556,7 @@ export default function ChatWindow() {
             <span>My Cart</span>
             {cart.length > 0 && (
               <span className="ml-auto px-2 py-0.5 rounded-full text-[10px] font-bold text-purple-900"
-                style={{ background: 'linear-gradient(135deg, #FFD700, #FFA500)' }}>
+                style={{ background: 'linear-gradient(135deg, #FFD700, #F59E0B)' }}>
                 {cart.length}
               </span>
             )}
@@ -490,12 +567,28 @@ export default function ChatWindow() {
             )}
           </button>
 
+          <button
+            onClick={() => { setProfileOpen(true); setSidebarOpen(false); }}
+            className="flex items-center gap-3 px-4 py-3 rounded-2xl text-[13px] font-semibold text-white/80 transition-all group hover:bg-white/10 hover:text-white"
+          >
+            <div className="w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 transition-all group-hover:scale-110"
+              style={{ background: 'linear-gradient(135deg, rgba(123,47,255,0.35), rgba(255,215,0,0.15))' }}>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#FFD700" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
+              </svg>
+            </div>
+            <span>My Profile</span>
+            <svg className="ml-auto opacity-0 group-hover:opacity-100 transition-all" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FFD700" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M5 12h14M12 5l7 7-7 7"/>
+            </svg>
+          </button>
+
           {cart.length > 0 && (
             <motion.button
               onClick={() => { setCartOpen(false); setPaymentLink(null); setOrderNumber(null); setCheckoutLoading(false); setCheckoutOpen(true); setSidebarOpen(false); }}
-              className="flex items-center gap-3 px-4 py-3 rounded-2xl text-[13px] font-bold text-purple-900 transition-all"
-              style={{ background: 'linear-gradient(135deg, #FFD700 0%, #FFA500 100%)', boxShadow: '0 4px 14px rgba(255,215,0,0.35)' }}
-              whileHover={{ y: -1, boxShadow: '0 6px 18px rgba(255,215,0,0.45)' }}
+              className="flex items-center gap-3 px-4 py-3 rounded-2xl text-[13px] font-bold text-[#3B0764] transition-all"
+              style={{ background: 'linear-gradient(135deg, #FFD700 0%, #F59E0B 100%)', boxShadow: '0 4px 14px rgba(123, 47, 255, 0.35)' }}
+              whileHover={{ y: -1, boxShadow: '0 6px 18px rgba(123, 47, 255, 0.45)' }}
               whileTap={{ scale: 0.97 }}
               initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
@@ -507,6 +600,36 @@ export default function ChatWindow() {
             </motion.button>
           )}
         </div>
+
+        {/* Recent Orders List inside Sidebar */}
+        {orderHistory.length > 0 && (
+          <>
+            <div className="mx-4 border-t border-white/[0.08]" />
+            <div className="px-4 py-3 flex flex-col gap-2">
+              <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-white/30 px-2">Recent Orders</p>
+              <div className="flex flex-col gap-1.5 max-h-[160px] overflow-y-auto scrollbar-thin">
+                {orderHistory.slice(0, 5).map((ord) => (
+                  <button
+                    key={ord.orderNumber}
+                    onClick={() => {
+                      setSelectedTrackingOrder(ord.orderNumber);
+                      setTrackingOpen(true);
+                      setSidebarOpen(false);
+                    }}
+                    className="flex flex-col gap-1 px-3 py-2.5 rounded-2xl text-left text-[12px] text-white/80 transition-all hover:bg-white/10 hover:text-white border border-white/[0.04] bg-white/[0.02]"
+                  >
+                    <div className="flex items-center justify-between font-bold text-[#FFD700]">
+                      <span>#{ord.orderNumber}</span>
+                      <span className="text-[9px] text-white/40">{ord.date}</span>
+                    </div>
+                    <span className="text-[11px] text-white/50 truncate max-w-full">{ord.itemsSummary}</span>
+                    <span className="text-[11px] font-bold text-[#FFD700] mt-0.5">Rs. {ord.total.toLocaleString()}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </>
+        )}
 
         {/* Separator */}
         <div className="mx-4 border-t border-white/[0.08]" />
@@ -618,7 +741,7 @@ export default function ChatWindow() {
               </div>
             </div>
             <div>
-              <span className="font-extrabold text-[16px] text-white" style={{ fontFamily: 'Nunito, sans-serif' }}>Kapi</span>
+              <span className="font-extrabold text-[16px] text-white" style={{ fontFamily: 'Nunito, sans-serif' }}>Zara</span>
               <div className="flex items-center gap-1.5">
                 <span className={`w-1.5 h-1.5 rounded-full ${isOffline ? 'bg-red-400' : 'bg-yellow-400 animate-blink'}`} />
                 <span className={`text-[10px] font-semibold ${isOffline ? 'text-red-400' : 'text-yellow-400/80'}`}>{isOffline ? 'Offline' : 'Online'}</span>
@@ -701,7 +824,7 @@ export default function ChatWindow() {
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: 0.1 }}
                 >
-                  ආයුබෝවන්! I&apos;m <span style={{ background: 'linear-gradient(135deg, #FFD700, #B57BFF)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>Kapi.</span>
+                  ආයුබෝවන්! I&apos;m <span style={{ background: 'linear-gradient(135deg, #FFD700, #B57BFF)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>Zara.</span>
                 </motion.h1>
 
                 <motion.p
@@ -765,7 +888,18 @@ export default function ChatWindow() {
             /* CHAT MESSAGES */
             <div className="flex flex-col gap-2 p-5 xl:p-8 max-w-4xl mx-auto w-full pb-4">
               {messages.map((msg, i) => (
-                <MessageBubble key={i} message={msg} onAddToCart={addToCart} />
+                <MessageBubble 
+                  key={i} 
+                  message={msg} 
+                  onAddToCart={addToCart} 
+                  onCheckout={() => {
+                    setCartOpen(false);
+                    setPaymentLink(null);
+                    setOrderNumber(null);
+                    setCheckoutLoading(false);
+                    setCheckoutOpen(true);
+                  }}
+                />
               ))}
               {loading && (
                 <div className="flex items-center gap-3 animate-[msgAppear_0.3s_ease_both]">
@@ -786,18 +920,18 @@ export default function ChatWindow() {
         </div>
 
         {/* ── INPUT AREA ── */}
-        <div className="relative z-20 flex-shrink-0 border-t border-white/[0.06] px-4 xl:px-8 py-4"
+        <div className="relative z-20 flex-shrink-0 border-t border-white/[0.06] px-4 xl:px-8 py-2.5"
           style={{ background: 'rgba(20,10,40,0.97)', backdropFilter: 'blur(20px)' }}>
           <div className="max-w-4xl mx-auto">
             {/* Input box */}
             <div className="rounded-2xl border border-white/[0.10] overflow-hidden shadow-sm" style={{ background: 'rgba(255,255,255,0.07)', backdropFilter: 'blur(12px)' }}>
-              <div className="flex items-end gap-2 px-4 pt-3 pb-2.5 pr-3">
+              <div className="flex items-center gap-2 px-4 py-2.5 pr-3">
                 <textarea
                   ref={textareaRef}
                   value={input}
                   onChange={e => setInput(e.target.value)}
                   onKeyDown={handleKeyDown}
-                  placeholder="Message Kapi..."
+                  placeholder="Message Zara..."
                   rows={1}
                   className="flex-1 resize-none border-none outline-none bg-transparent text-[14px] text-white leading-relaxed max-h-[120px] overflow-y-auto placeholder:text-white/30"
                 />
@@ -810,8 +944,8 @@ export default function ChatWindow() {
                       : 'text-white/20'
                   }`}
                   style={input.trim() && !loading ? {
-                    background: 'linear-gradient(135deg, #FFD700, #FFA500)',
-                    boxShadow: '0 4px 14px rgba(255,215,0,0.40)'
+                    background: 'linear-gradient(135deg, #FFD700, #F59E0B)',
+                    boxShadow: '0 4px 14px rgba(123, 47, 255, 0.35)'
                   } : { background: 'rgba(255,255,255,0.06)' }}
                   whileHover={input.trim() && !loading ? { scale: 1.05 } : {}}
                   whileTap={input.trim() && !loading ? { scale: 0.95 } : {}}
@@ -821,22 +955,9 @@ export default function ChatWindow() {
                   </svg>
                 </motion.button>
               </div>
-              {/* Toolbar */}
-              <div className="flex items-center gap-1 px-3 pb-2.5">
-                {[
-                  <path key="scan" d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/>,
-                  <><polyline key="t1" points="4 7 4 4 20 4 20 7"/><line key="t2" x1="9" y1="20" x2="15" y2="20"/><line key="t3" x1="12" y1="4" x2="12" y2="20"/></>,
-                  <><path key="e1" d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path key="e2" d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></>,
-                  <path key="chat" d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>,
-                ].map((icon, i) => (
-                  <button key={i} className="w-8 h-8 rounded-lg flex items-center justify-center text-white/25 hover:bg-white/10 hover:text-white/60 transition-all">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{icon}</svg>
-                  </button>
-                ))}
-              </div>
             </div>
-            <p className="text-center text-[11px] text-white/25 mt-2">
-              Kapi can make mistakes. Verify important info before paying.
+            <p className="text-center text-[10px] text-white/25 mt-1.5">
+              Zara can make mistakes. Verify important info before paying.
             </p>
           </div>
         </div>
@@ -861,8 +982,8 @@ export default function ChatWindow() {
               <div className="flex items-center justify-between px-5 py-5 border-b border-black/[0.06]">
                 <div className="flex items-center gap-2.5">
                   <div className="w-9 h-9 rounded-xl flex items-center justify-center"
-                    style={{ background: 'linear-gradient(135deg, rgba(232,119,46,0.12), rgba(232,119,46,0.06))' }}>
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#E8772E" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    style={{ background: 'linear-gradient(135deg, rgba(123,47,255,0.12), rgba(123,47,255,0.06))' }}>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#7B2FFF" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/>
                       <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/>
                     </svg>
@@ -891,7 +1012,7 @@ export default function ChatWindow() {
                       </svg>
                     </div>
                     <p className="text-[13px] font-semibold text-black/40">Your cart is empty</p>
-                    <p className="text-[11px] text-black/25 mt-1">Ask Kapi to find products for you</p>
+                    <p className="text-[11px] text-black/25 mt-1">Ask Zara to find products for you</p>
                   </div>
                 ) : (
                   cart.map((item, i) => (
@@ -902,7 +1023,7 @@ export default function ChatWindow() {
                       transition={{ delay: i * 0.05 }}
                     >
                       <div className="w-12 h-12 rounded-xl overflow-hidden flex-shrink-0 flex items-center justify-center text-[20px]"
-                        style={{ background: 'linear-gradient(135deg, #FFF9F2, #FFF0E0)' }}>
+                        style={{ background: 'linear-gradient(135deg, #F9F5FF, #FFFDF0)' }}>
                         {item.image
                           ? <img src={item.image} alt={item.name} className="w-full h-full object-cover" />
                           : '🛍️'}
@@ -910,7 +1031,7 @@ export default function ChatWindow() {
                       <div className="flex-1 min-w-0">
                         <p className="text-[12px] font-semibold text-[#1A1A1A] truncate">{item.name}</p>
                         {item.category && <p className="text-[10px] text-black/35">{item.category}</p>}
-                        <p className="text-[13px] font-bold text-[#E8772E] mt-0.5">Rs. {item.price?.toLocaleString()}</p>
+                        <p className="text-[13px] font-bold text-[#7B2FFF] mt-0.5">Rs. {item.price?.toLocaleString()}</p>
                       </div>
                       <button
                         onClick={() => setCart(p => p.filter((_, j) => j !== i))}
@@ -932,7 +1053,7 @@ export default function ChatWindow() {
                   {/* Total */}
                   <div className="flex justify-between items-center mb-3 px-1">
                     <span className="text-[13px] text-black/50 font-medium">Total</span>
-                    <span className="text-[20px] font-extrabold text-[#E8772E]" style={{ fontFamily: 'Nunito, sans-serif' }}>
+                    <span className="text-[20px] font-extrabold text-[#7B2FFF]" style={{ fontFamily: 'Nunito, sans-serif' }}>
                       Rs. {cartTotal.toLocaleString()}
                     </span>
                   </div>
@@ -980,9 +1101,188 @@ export default function ChatWindow() {
       {/* ═══ TRACKING PANEL ═══ */}
       <AnimatePresence>
         {trackingOpen && (
-          <TrackingPanel onClose={() => setTrackingOpen(false)} />
+          <TrackingPanel
+            onClose={() => { setTrackingOpen(false); setSelectedTrackingOrder(''); }}
+            initialOrderNumber={selectedTrackingOrder}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* ═══ PROFILE MODAL ═══ */}
+      <AnimatePresence>
+        {profileOpen && (
+          <ProfileModal
+            profile={profile}
+            onClose={() => setProfileOpen(false)}
+            onSave={(newProfile) => {
+              try {
+                localStorage.setItem('zara_profile', JSON.stringify(newProfile));
+                setProfile(newProfile);
+                setProfileOpen(false);
+                window.dispatchEvent(new Event('zara_history_updated'));
+              } catch (e) {
+                console.error(e);
+              }
+            }}
+          />
         )}
       </AnimatePresence>
     </div>
+  );
+}
+
+function ProfileModal({ profile, onClose, onSave }: { profile: any, onClose: () => void, onSave: (profile: any) => void }) {
+  const [formData, setFormData] = useState({
+    name: profile.name || '',
+    phone: profile.phone || '',
+    email: profile.email || '',
+    city: profile.city || '',
+    address: profile.address || '',
+  });
+
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    onSave(formData);
+  };
+
+  const inputBase =
+    'w-full px-4 py-2.5 rounded-xl border border-white/10 bg-white/5 text-[14px] text-white outline-none transition-all focus:border-[#7B2FFF] focus:ring-2 focus:ring-[#7B2FFF]/10 placeholder:text-white/20 font-medium';
+  const labelBase = 'text-[11px] font-bold text-white/40 uppercase tracking-[0.06em]';
+
+  return (
+    <>
+      {/* Overlay */}
+      <motion.div
+        key="profile-overlay"
+        className="fixed inset-0 z-[60]"
+        style={{ background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(8px)' }}
+        initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+        onClick={onClose}
+      />
+      {/* Modal */}
+      <motion.div
+        key="profile-modal"
+        className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[min(480px,94vw)] max-h-[90vh] flex flex-col rounded-3xl overflow-hidden z-[70] border border-white/[0.08]"
+        style={{
+          background: 'rgba(20,10,40,0.96)',
+          backdropFilter: 'blur(30px)',
+          boxShadow: '0 30px 80px rgba(0,0,0,0.4), 0 6px 20px rgba(0,0,0,0.2)',
+        }}
+        initial={{ opacity: 0, scale: 0.92, y: 30 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.92, y: 30 }}
+        transition={{ type: 'spring', damping: 28, stiffness: 250 }}
+      >
+        <div className="flex items-center gap-3.5 px-6 py-5 border-b border-white/[0.06] flex-shrink-0">
+          <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
+            style={{
+              background: 'linear-gradient(135deg, #7B2FFF, #5C1FFF)',
+              boxShadow: '0 6px 16px rgba(123,47,255,0.30)',
+            }}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5">
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
+            </svg>
+          </div>
+          <div className="flex-1">
+            <h2 className="font-extrabold text-[18px] text-white leading-none" style={{ fontFamily: 'Nunito, sans-serif' }}>
+              My Zara Profile
+            </h2>
+            <p className="text-[11px] text-white/40 mt-0.5">Saved details for auto-filling checkouts</p>
+          </div>
+          <button
+            onClick={onClose}
+            className="w-8 h-8 rounded-lg bg-white/5 text-white/40 flex items-center justify-center hover:bg-white/10 hover:text-white transition-all flex-shrink-0"
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+          </button>
+        </div>
+
+        <form onSubmit={handleSave} className="p-6 flex flex-col gap-4 overflow-y-auto scrollbar-thin">
+          <div className="flex flex-col gap-1">
+            <label className={labelBase}>Full Name</label>
+            <input
+              className={inputBase}
+              placeholder="e.g. Nuwan Perera"
+              value={formData.name}
+              onChange={e => setFormData({ ...formData, name: e.target.value })}
+              required
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="flex flex-col gap-1">
+              <label className={labelBase}>Phone Number</label>
+              <input
+                className={inputBase}
+                placeholder="e.g. 0771234567"
+                value={formData.phone}
+                onChange={e => setFormData({ ...formData, phone: e.target.value })}
+                required
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <label className={labelBase}>Email</label>
+              <input
+                type="email"
+                className={inputBase}
+                placeholder="e.g. you@email.com"
+                value={formData.email}
+                onChange={e => setFormData({ ...formData, email: e.target.value })}
+                required
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <label className={labelBase}>Delivery City</label>
+            <select
+              className={inputBase}
+              value={formData.city}
+              onChange={e => setFormData({ ...formData, city: e.target.value })}
+              required
+            >
+              <option value="" disabled className="bg-[#1A0A2E]">Select city...</option>
+              {['Colombo','Kandy','Galle','Negombo','Jaffna','Trincomalee','Batticaloa','Anuradhapura','Polonnaruwa','Ratnapura','Kurunegala','Matara','Hambantota','Puttalam','Vavuniya','Badulla','Nuwara Eliya','Kegalle','Kalutara','Gampaha','Matale','Ampara','Monaragala','Mannar','Mullaitivu','Kilinochchi'].map(c => (
+                <option key={c} className="bg-[#1A0A2E]" value={c}>{c}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <label className={labelBase}>Delivery Address</label>
+            <textarea
+              className={`${inputBase} resize-none`}
+              placeholder="House no, street, area..."
+              rows={2}
+              value={formData.address}
+              onChange={e => setFormData({ ...formData, address: e.target.value })}
+              required
+            />
+          </div>
+
+          <div className="flex gap-3 justify-end pt-3 mt-2 border-t border-white/[0.06]">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-5 py-2.5 rounded-xl text-[13px] font-bold text-white/60 hover:text-white transition-colors"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="px-6 py-2.5 rounded-xl text-[#3B0764] font-bold text-[13px] flex items-center justify-center gap-1.5 transition-all hover:-translate-y-0.5 active:scale-97 cursor-pointer"
+              style={{
+                background: 'linear-gradient(135deg, #FFD700 0%, #F59E0B 100%)',
+                boxShadow: '0 4px 14px rgba(123, 47, 255, 0.35)',
+              }}
+            >
+              Save Profile
+            </button>
+          </div>
+        </form>
+      </motion.div>
+    </>
   );
 }
