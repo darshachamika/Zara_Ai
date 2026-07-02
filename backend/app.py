@@ -11,7 +11,9 @@ if sys.platform == 'win32':
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 from dotenv import load_dotenv
+# pyrefly: ignore [missing-import]
 from mcp import ClientSession
+# pyrefly: ignore [missing-import]
 from mcp.client.streamable_http import streamablehttp_client
 from openai import OpenAI
 
@@ -69,7 +71,7 @@ You help customers:
 - Track existing orders
 
 LANGUAGE RULES - VERY IMPORTANT:
-- If user writes in Sinhala (සිංහල) → reply FULLY in Sinhala
+- If user writes in Sinhala (සිංහල) → reply FULLY in Sinhala. Use natural, warm, spoken Sinhala (කථාබහ කරන සිංහල) rather than overly formal bookish Sinhala. Talk like a friendly local shop companion (e.g. use "ඔයාට", "පුළුවන්", "නේද" and natural sentence endings).
 - If user writes in English → reply in English
 - If user writes in Singlish → reply in same real answer
 - Be warm, friendly, like a local Sri Lankan friend helping you shop
@@ -302,7 +304,6 @@ def clean_reply_content(text: str) -> str:
     cleaned = re.sub(r'function=\w+\{.*?\}', '', cleaned, flags=re.DOTALL)
     cleaned = re.sub(r'</?function=[^>]*>', '', cleaned)
     cleaned = re.sub(r'</?function>', '', cleaned)
-    cleaned = cleaned.replace('\u200d', '')
     return cleaned.strip()
 
 

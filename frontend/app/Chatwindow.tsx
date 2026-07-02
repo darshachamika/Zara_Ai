@@ -67,6 +67,8 @@ export default function ChatWindow() {
   const bottomRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const langRef = useRef<HTMLDivElement>(null);
+  const [isListening, setIsListening] = useState(false);
+  const recognitionRef = useRef<any>(null);
 
   const hasStarted = messages.length > 0;
 
@@ -375,6 +377,71 @@ export default function ChatWindow() {
     });
     setCartOpen(true);
   };
+
+  const toggleListening = useCallback(() => {
+    if (isListening) {
+      recognitionRef.current?.stop();
+      setIsListening(false);
+      return;
+    }
+
+    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      setAutoFillNotice('⚠️ Speech recognition not supported in this browser');
+      return;
+    }
+
+    try {
+      const rec = new SpeechRecognition();
+      rec.continuous = false;
+      rec.interimResults = true; // Enable real-time typing of partial words
+      rec.lang = language === 'සිංහල' ? 'si-LK' : 'en-US';
+
+      rec.onstart = () => {
+        setIsListening(true);
+      };
+
+      let finalSpeechText = '';
+
+      rec.onresult = (e: any) => {
+        let interimTranscript = '';
+        for (let i = e.resultIndex; i < e.results.length; ++i) {
+          const transcript = e.results[i][0].transcript;
+          if (e.results[i].isFinal) {
+            finalSpeechText = transcript;
+          } else {
+            interimTranscript += transcript;
+          }
+        }
+        const currentText = finalSpeechText || interimTranscript;
+        if (currentText) {
+          setInput(currentText);
+        }
+      };
+
+      rec.onerror = (err: any) => {
+        console.warn('Speech recognition error:', err);
+        setIsListening(false);
+      };
+
+      rec.onend = () => {
+        setIsListening(false);
+        if (finalSpeechText.trim()) {
+          const textToSend = finalSpeechText;
+          finalSpeechText = ''; // Reset final text
+          setTimeout(() => {
+            sendMessage(textToSend);
+          }, 500);
+        }
+      };
+
+      recognitionRef.current = rec;
+      rec.start();
+    } catch (err) {
+      console.warn('Failed to start speech recognition:', err);
+      setIsListening(false);
+    }
+  }, [isListening, language, sendMessage]);
 
   const cartTotal = cart.reduce((s, p) => s + (p.price || 0), 0);
   const isOffline = status === 'error';
@@ -931,24 +998,56 @@ export default function ChatWindow() {
                   value={input}
                   onChange={e => setInput(e.target.value)}
                   onKeyDown={handleKeyDown}
-                  placeholder="Message Zara..."
+                  placeholder={isListening ? "Listening... Speak now 🎙️" : "Message Zara..."}
                   rows={1}
                   className="flex-1 resize-none border-none outline-none bg-transparent text-[14px] text-white leading-relaxed max-h-[120px] overflow-y-auto placeholder:text-white/30"
                 />
+                
+                {/* Voice command button */}
+                <motion.button
+                  onClick={toggleListening}
+                  disabled={loading}
+                  className={`w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 transition-all cursor-pointer ${
+                    isListening 
+                      ? 'text-white animate-pulse-ring' 
+                      : 'text-white/40 hover:text-white hover:bg-white/10'
+                  }`}
+                  style={isListening ? {
+                    background: 'linear-gradient(135deg, #EF4444, #F59E0B)',
+                    boxShadow: '0 0 15px rgba(239, 68, 68, 0.5)'
+                  } : { background: 'rgba(255,255,255,0.06)' }}
+                  whileHover={{ scale: 1.05 }}
+                  whileTap={{ scale: 0.95 }}
+                  title={isListening ? "Stop listening" : "Voice command"}
+                >
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    {isListening ? (
+                      <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />
+                    ) : (
+                      <>
+                        <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+                        <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                        <line x1="12" y1="19" x2="12" y2="23"/>
+                        <line x1="8" y1="23" x2="16" y2="23"/>
+                      </>
+                    )}
+                  </svg>
+                </motion.button>
+
                 <motion.button
                   onClick={() => sendMessage()}
-                  disabled={!input.trim() || loading}
+                  disabled={!input.trim() || loading || isListening}
                   className={`w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 transition-all ${
-                    input.trim() && !loading
+                    input.trim() && !loading && !isListening
                       ? 'text-purple-900'
                       : 'text-white/20'
                   }`}
-                  style={input.trim() && !loading ? {
+                  style={input.trim() && !loading && !isListening ? {
                     background: 'linear-gradient(135deg, #FFD700, #F59E0B)',
                     boxShadow: '0 4px 14px rgba(123, 47, 255, 0.35)'
                   } : { background: 'rgba(255,255,255,0.06)' }}
-                  whileHover={input.trim() && !loading ? { scale: 1.05 } : {}}
-                  whileTap={input.trim() && !loading ? { scale: 0.95 } : {}}
+                  whileHover={input.trim() && !loading && !isListening ? { scale: 1.05 } : {}}
+                  whileTap={input.trim() && !loading && !isListening ? { scale: 0.95 } : {}}
                 >
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
