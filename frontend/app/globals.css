@@ -4,6 +4,7 @@
   --font-inter: 'Inter', sans-serif;
   --font-nunito: 'Nunito', sans-serif;
   --font-outfit: 'Outfit', sans-serif;
+  --font-sinhala: 'Noto Sans Sinhala', sans-serif;
   --color-brand: #E8772E;
   --color-brand-light: #F5A44A;
   --color-teal: #2AB8A0;
@@ -129,3 +130,32 @@
 
 /* ── Noscroll body ── */
 html, body { overflow: hidden; height: 100%; }
+
+/* ── SINHALA FONT SUPPORT ── */
+/* All text uses Noto Sans Sinhala first for proper Unicode rendering */
+* {
+  font-family: 'Noto Sans Sinhala', 'Nunito', 'Inter', 'Outfit', sans-serif;
+}
+
+/* Sinhala text needs more line height to prevent character clipping */
+p, span, div, button, input, textarea, h1, h2, h3, h4, h5, h6 {
+  font-family: 'Noto Sans Sinhala', 'Nunito', 'Inter', 'Outfit', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Extra line height for Sinhala script rendering */
+.sinhala-text,
+:lang(si) {
+  font-family: 'Noto Sans Sinhala', sans-serif !important;
+  line-height: 1.9 !important;
+  letter-spacing: 0.02em;
+}
+
+/* Chat message bubbles — ensure Sinhala renders correctly */
+.chat-bubble {
+  font-family: 'Noto Sans Sinhala', 'Nunito', 'Inter', sans-serif;
+  line-height: 1.75;
+  word-break: break-word;
+  overflow-wrap: break-word;
+}
