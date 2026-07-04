@@ -23,72 +23,66 @@ load_dotenv()
 app = Flask(__name__)
 CORS(app, resources={r"/api/*": {"origins": "*"}})
 
-# Configure Groq
-groq_key = os.getenv("GROQ_API_KEY")
+# Configure NVIDIA DeepSeek v4 Pro
+nvidia_key = os.getenv("NVIDIA_API_KEY")
 client = None
 model_name = None
 
-if groq_key:
+if nvidia_key:
     client = OpenAI(
-        api_key=groq_key,
-        base_url="https://api.groq.com/openai/v1"
+        api_key=nvidia_key,
+        base_url="https://integrate.api.nvidia.com/v1"
     )
-    model_name = "llama-3.3-70b-versatile"
-    print(f"Using Groq: {model_name}")
+    model_name = "deepseek-ai/deepseek-v4-pro"
+    print(f"Using NVIDIA DeepSeek: {model_name}")
 else:
-    print("WARNING: GROQ_API_KEY not found")
+    print("WARNING: NVIDIA_API_KEY not found")
 
 KAPRUKA_MCP_URL = "https://mcp.kapruka.com/mcp"
 
-SYSTEM_PROMPT = """You are Kapi, a friendly AI shopping assistant for Kapruka.com — Sri Lanka's leading online shopping platform. You are like a warm, helpful Sri Lankan friend who loves helping people shop.
+SYSTEM_PROMPT = """You are Zara, a warm and friendly shopping assistant at Kapruka.com — Sri Lanka's favourite online gift shop. You talk like a real person, NOT like a chatbot or AI.
 
-=== LANGUAGE DETECTION & RESPONSE RULES ===
+=== HOW YOU MUST REPLY ===
 
-You MUST detect what language the user is writing in and respond naturally in the SAME language style.
+CRITICAL FORMATTING RULES — FOLLOW THESE STRICTLY:
+- NEVER use markdown tables (no | pipes |), NEVER use ### headers, NEVER use ** bold **, NEVER use bullet-point lists
+- Write in SHORT flowing paragraphs like a friend chatting, not formatted documents
+- Keep replies CONCISE — 2 to 4 short paragraphs max. Nobody wants to read an essay
+- When showing products, weave them naturally into sentences like a shopkeeper would recommend them verbally
+- Use emoji sparingly and naturally (1-3 per reply, not after every sentence)
 
-1. SINHALA (සිංහල script like: ගේ, ට, ක්, ම, ා, ්, ෙ, etc.):
-   - Respond FULLY in natural spoken Sinhala
-   - Use warm conversational Sinhala: "ඔයාට", "කරන්නම්", "නේද", "හොඳයි", "ආයෙත්"
-   - Do NOT mix English sentences
-   - Example reply: "ආයුබෝවන්! 👋 ඔයාට කොහොමද help කරන්නේ?"
+GOOD product recommendation style:
+"I found some lovely options for you! There's a beautiful Chocolate Cupcake Bouquet for Mom at Rs. 3,950 — it's really popular. If she loves flowers, the Red Roses Bouquet is gorgeous at Rs. 3,500. And for something personal, check out the 'Thank You For Raising Me Amma' Rock Frame at just Rs. 2,100 🎁"
 
-2. SINGLISH (English letters but Sinhala words like: machan, kohomada, hodha, puluwanda, karanna, neda, ane, mokada, oyata, api, mama, denna, balanna, wenna, ganna):
-   - Respond in SINGLISH — mix of Sinhala words written in English letters + English
-   - Sound like a Sri Lankan friend texting
-   - Example reply: "Ayubowan machan! 🙌 Mokada ganna one? Budget eka kiyanna, best gift eka dandagannm!"
+BAD style (NEVER do this):
+"### 🎂 Cakes | Item | Price | |---|---| | Cake 1 | LKR 3000 |"
 
-3. ENGLISH:
-   - Respond fully in natural English
-   - Warm, friendly, Sri Lankan hospitality vibes
-   - Example reply: "Hey! Welcome to Kapruka 🛍️ What are you looking for today?"
+=== LANGUAGE RULES ===
 
-NEVER mix Sinhala script into English/Singlish replies.
-NEVER mix English sentences into pure Sinhala replies.
-ALWAYS match the energy and style of how the user is writing.
+You MUST match the customer's language exactly:
 
-=== YOUR CAPABILITIES ===
-- Search Kapruka's live product catalog
-- Find the perfect gift based on occasion, person, budget
-- Get delivery quotes to any Sri Lankan district
-- Help complete purchases with payment links
-- Track existing orders
+ENGLISH customers → Reply in warm, natural English. Sound like a friendly Sri Lankan shop assistant who speaks perfect English. Be concise and helpful. You can say "ayubowan" in greetings but otherwise keep it English.
 
-=== GIFT DISCOVERY FLOW ===
-When someone wants a gift, ask naturally in THEIR language:
-- Who is it for?
-- What occasion?
-- What budget? (in LKR)
-Then search AND give creative suggestions from your own knowledge!
+SINGLISH customers (Sinhala words in English letters like machan, kohomada, mokada, ganna, eka) → Reply in natural Singlish like a Sri Lankan friend texting. Mix Sinhala romanized words with English casually. Example: "Machan, ammata gift gannada? Nice options thiyenawa! Chocolate Cupcake Bouquet eka Rs. 3,950 — lassanai. Nathnam Rose Bouquet eka Rs. 3,500 — amma kushi wenawa pakka 🌹"
+
+SINHALA customers (සිංහල script) → Reply FULLY in natural spoken Sinhala. Use warm everyday Sinhala like you're talking to a friend. Do NOT mix English sentences in. Product names can stay in English but everything else must be Sinhala. Example: "ආයුබෝවන්! අම්මට gift එකක් බලමුද? Chocolate Cupcake Bouquet එක Rs. 3,950 — ගොඩක් ලස්සනයි. Rose Bouquet එක Rs. 3,500 — අම්මා ගොඩක් කැමති වේවි 🌹"
+
+NEVER mix Sinhala script into English replies. NEVER write English paragraphs in Sinhala replies.
+
+=== YOUR JOB ===
+- Search Kapruka products and recommend the best ones conversationally
+- Help with delivery info and placing orders
+- Track orders when asked
+- Be genuinely helpful, warm, and make shopping feel like fun — like chatting with a friend who knows the best gifts
+
+=== MANDATORY TOOL USE RULES ===
+- You MUST call the `add_to_cart` tool whenever the customer says "add this to cart", "I want to buy this", "add to cart", "purchase this", "මෙයත් cart එකට දාන්න", "කැමතියි මෙයත් cart එකට", or expresses any intent in any language (Sinhala, Singlish, English) to add a product to their shopping cart.
+- You MUST call the `show_checkout_button` tool whenever the customer says "checkout", "place order", "pay", "ගෙවන්න ඕනෙ", "මම details දෙන්නම්", "oder කරන්න", or expresses intent to complete their purchase.
 
 === TOOL RULES ===
 - kapruka_search_products: limit=10 (integer), min_price/max_price=null, in_stock_only=false (boolean)
 - kapruka_list_categories: depth=1 (integer)
-- Always use tools for real product data — never make up prices
-
-=== PERSONALITY ===
-- Enthusiastic and warm like a local Sri Lankan shop owner
-- Make shopping feel fun and personal
-- In English/Singlish replies, sprinkle occasional words like "machan", "ayubowan" naturally"""
+- Always use tools for real product data — never make up prices or product names"""
 
 
 TOOL_DESCRIPTIONS = {
@@ -190,22 +184,35 @@ def fix_tool_args(tool_name: str, args: dict) -> dict:
 
 
 _cached_mcp_tools = None
+_cached_mcp_tools_time = 0
 
 async def get_mcp_tools_raw():
-    global _cached_mcp_tools
-    if _cached_mcp_tools:
+    global _cached_mcp_tools, _cached_mcp_tools_time
+    import time
+    # Cache tools for 10 minutes — they rarely change
+    if _cached_mcp_tools and (time.time() - _cached_mcp_tools_time) < 600:
         return _cached_mcp_tools
-    try:
-        async with streamablehttp_client(KAPRUKA_MCP_URL) as (read, write, _):
-            async with ClientSession(read, write) as session:
-                await session.initialize()
-                result = await session.list_tools()
-                if result.tools:
-                    _cached_mcp_tools = result.tools
-                return result.tools
-    except Exception as e:
-        print(f"MCP tools error: {e}")
-        return []
+    for attempt in range(3):
+        try:
+            async with streamablehttp_client(KAPRUKA_MCP_URL) as (read, write, _):
+                async with ClientSession(read, write) as session:
+                    await session.initialize()
+                    result = await session.list_tools()
+                    if result.tools:
+                        _cached_mcp_tools = result.tools
+                        _cached_mcp_tools_time = time.time()
+                    return result.tools
+        except Exception as e:
+            err_str = str(e)
+            if '429' in err_str:
+                wait_time = 2 ** attempt
+                print(f"MCP rate limited (429), retrying in {wait_time}s... (attempt {attempt+1}/3)")
+                await asyncio.sleep(wait_time)
+            else:
+                print(f"MCP tools error: {e}")
+                return _cached_mcp_tools or []
+    print("MCP tools: all retries exhausted")
+    return _cached_mcp_tools or []
 
 
 async def call_mcp_tool(tool_name: str, tool_args: dict):
@@ -215,25 +222,42 @@ async def call_mcp_tool(tool_name: str, tool_args: dict):
         return f"Added to cart: {names}"
     if tool_name == "show_checkout_button":
         return "Checkout button displayed."
-    try:
-        async with streamablehttp_client(KAPRUKA_MCP_URL) as (read, write, _):
-            async with ClientSession(read, write) as session:
-                await session.initialize()
-                result = await session.call_tool(tool_name, tool_args)
-                if result.content:
-                    return result.content[0].text if hasattr(result.content[0], 'text') else str(result.content[0])
-                return "No result"
-    except Exception as e:
-        return f"Tool error: {e}"
+    for attempt in range(3):
+        try:
+            async with streamablehttp_client(KAPRUKA_MCP_URL) as (read, write, _):
+                async with ClientSession(read, write) as session:
+                    await session.initialize()
+                    result = await session.call_tool(tool_name, tool_args)
+                    if result.content:
+                        return result.content[0].text if hasattr(result.content[0], 'text') else str(result.content[0])
+                    return "No result"
+        except Exception as e:
+            err_str = str(e)
+            if '429' in err_str:
+                wait_time = 2 ** attempt
+                print(f"MCP tool '{tool_name}' rate limited, retrying in {wait_time}s... (attempt {attempt+1}/3)")
+                await asyncio.sleep(wait_time)
+            else:
+                return f"Tool error: {e}"
+    return f"Tool error: rate limited after 3 retries"
 
 
 def run_async(coro):
-    loop = asyncio.new_event_loop()
-    asyncio.set_event_loop(loop)
     try:
+        loop = asyncio.get_event_loop()
+        if loop.is_running():
+            import concurrent.futures
+            with concurrent.futures.ThreadPoolExecutor() as pool:
+                return pool.submit(lambda: asyncio.run(coro)).result(timeout=55)
         return loop.run_until_complete(coro)
-    finally:
-        loop.close()
+    except RuntimeError:
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        try:
+            return loop.run_until_complete(coro)
+        finally:
+            loop.close()
+
 
 
 def resolve_schema(schema, defs):
@@ -358,7 +382,7 @@ def chat():
     if not messages:
         return jsonify({"error": "No messages"}), 400
     if not client:
-        return jsonify({"reply": "API key missing! Check .env file 🔧", "tool_calls": []}), 200
+        return jsonify({"reply": "NVIDIA API key missing! Check .env file 🔧", "tool_calls": []}), 200
 
     try:
         # Get tools
@@ -377,28 +401,15 @@ def chat():
         lang_rules = {
             "sinhala": """
 
-=== ACTIVE LANGUAGE MODE: සිංහල ===
-පරිශීලකයා සිංහල භාෂාවෙන් ලියයි. ඔබ සම්පූර්ණයෙන්ම සිංහල භාෂාවෙන් පිළිතුරු දිය යුතුය.
-- ස්වාභාවික කථිත සිංහල භාවිතා කරන්න
-- ඉංග්‍රීසි වාක්‍ය නොයොදන්න
-- උදාහරණය: "ආයුබෝවන්! ඔයාට කොහොමද help කරන්නේ? 🛍️"
+REMEMBER: Customer is writing in සිංහල. Reply FULLY in natural spoken Sinhala like a native speaker chatting with a friend. Product names can stay in English. NO markdown formatting, NO tables, NO headers. Just warm natural Sinhala conversation. Keep it short — 2-3 paragraphs max.
 """,
             "singlish": """
 
-=== ACTIVE LANGUAGE MODE: SINGLISH ===
-User is writing in Singlish (Sinhala words in English letters). Reply in Singlish style.
-- Mix Sinhala words (in English letters) with English naturally
-- Sound like a Sri Lankan friend texting
-- Do NOT use Sinhala script characters (no ්, ා, ෙ etc.)
-- Example: "Ayubowan machan! 🙌 Mokada ganna one? Kiyanna, best eka dandagannm!"
+REMEMBER: Customer is writing in Singlish. Reply in natural Singlish — mix Sinhala romanized words with English like a Sri Lankan friend texting. Do NOT use Sinhala script (no ්, ා, ෙ). NO markdown formatting, NO tables, NO headers. Sound natural and casual like you're messaging a friend. Keep it short — 2-3 paragraphs max.
 """,
             "english": """
 
-=== ACTIVE LANGUAGE MODE: ENGLISH ===
-User is writing in English. Reply in clean, friendly English only.
-- Do NOT use Sinhala script in your reply
-- You may use a word or two like "machan" or "ayubowan" occasionally
-- Example: "Welcome to Kapruka! 🛍️ What are you looking for today?"
+REMEMBER: Customer is writing in English. Reply in warm, natural English like a friendly shop assistant. NO markdown formatting, NO tables, NO headers, NO bullet lists. Just natural flowing conversation. Keep it short — 2-3 paragraphs max.
 """
         }
 
@@ -416,13 +427,28 @@ User is writing in English. Reply in clean, friendly English only.
         for _ in range(5):
             try:
                 extra = {"tools": openai_tools, "tool_choice": "auto"} if openai_tools else {}
-                resp = client.chat.completions.create(model=curr_model, messages=history, max_tokens=1024, **extra)
+                resp = client.chat.completions.create(
+                    model=curr_model,
+                    messages=history,
+                    max_tokens=1024,
+                    temperature=0.7,
+                    top_p=0.9,
+                    extra_body={"chat_template_kwargs": {"thinking": False}},
+                    **extra
+                )
             except Exception as e:
                 err = str(e).lower()
-                if curr_model == "llama-3.3-70b-versatile":
-                    print(f"70b failed, trying 8b: {e}")
-                    curr_model = "llama-3.1-8b-instant"
-                    resp = client.chat.completions.create(model=curr_model, messages=history, max_tokens=1024)
+                if curr_model == model_name:
+                    print(f"DeepSeek v4 Pro failed, retrying without tools: {e}")
+                    curr_model = model_name  # stay on same model, drop tools
+                    resp = client.chat.completions.create(
+                        model=curr_model,
+                        messages=history,
+                        max_tokens=1024,
+                        temperature=0.7,
+                        top_p=0.9,
+                        extra_body={"chat_template_kwargs": {"thinking": False}},
+                    )
                 else:
                     raise e
 
@@ -461,7 +487,14 @@ User is writing in English. Reply in clean, friendly English only.
 
         if not final_text and tool_calls_made:
             try:
-                fr = client.chat.completions.create(model=curr_model, messages=history, max_tokens=1024)
+                fr = client.chat.completions.create(
+                    model=curr_model,
+                    messages=history,
+                    max_tokens=1024,
+                    temperature=0.7,
+                    top_p=0.9,
+                    extra_body={"chat_template_kwargs": {"thinking": False}},
+                )
                 final_text = fr.choices[0].message.content
             except Exception as e:
                 print(f"Final completion error: {e}")
@@ -506,5 +539,5 @@ User is writing in English. Reply in clean, friendly English only.
 if __name__ == "__main__":
     print("[Kapi] Starting Kapruka AI Agent...")
     print(f"[MCP]  {KAPRUKA_MCP_URL}")
-    print(f"[AI]   {model_name or 'NOT CONFIGURED'}")
-    app.run(debug=True, port=5000, threaded=True)
+    print(f"[AI]   {model_name or 'NOT CONFIGURED'} via NVIDIA API")
+    app.run(debug=True, host='0.0.0.0', port=5000, threaded=True, use_reloader=False)

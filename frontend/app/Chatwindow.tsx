@@ -243,7 +243,7 @@ export default function ChatWindow() {
     try {
       const apiMsgs = [...messages, userMsg].map(m => ({ role: m.role, content: m.content }));
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 60000);
+      const timer = setTimeout(() => ctrl.abort(), 120000);
 
       const res = await fetch(`${BACKEND}/api/chat`, {
         method: 'POST',
@@ -339,11 +339,14 @@ export default function ChatWindow() {
       const data = await res.json();
       const reply: string = data.reply || '';
       const summary = parseOrderSummary(reply);
-      if (summary?.paymentUrl) setPaymentLink(summary.paymentUrl);
-      if (summary?.orderNumber) setOrderNumber(summary.orderNumber);
+      const paymentUrl = summary?.paymentUrl || data.payment_url;
+      const orderNum = summary?.orderNumber || data.order_number;
 
-      const displayReply = summary?.paymentUrl
-        ? reply.replace(summary.paymentUrl, '').replace(/\n{3,}/g, '\n\n').trim()
+      if (paymentUrl) setPaymentLink(paymentUrl);
+      if (orderNum) setOrderNumber(orderNum);
+
+      const displayReply = paymentUrl
+        ? reply.replace(paymentUrl, '').replace(/\n{3,}/g, '\n\n').trim()
         : reply;
 
       setMessages(prev => [
@@ -352,7 +355,15 @@ export default function ChatWindow() {
           role: 'assistant',
           content: displayReply,
           toolCalls: data.tool_calls || [],
-          orderSummary: summary ? { ...summary, deliveryLocation: details.city } : undefined,
+          orderSummary: (summary || paymentUrl) ? {
+            productName: summary?.productName || cart.map(p => p.name).join(', '),
+            price: summary?.price || total,
+            deliveryFee: summary?.deliveryFee || 0,
+            total: summary?.total || (total + (summary?.deliveryFee || 0)),
+            deliveryLocation: details.city,
+            paymentUrl: paymentUrl || undefined,
+            orderNumber: orderNum || undefined,
+          } : undefined,
         },
       ]);
     } catch {
@@ -507,33 +518,7 @@ export default function ChatWindow() {
           style={{ background: 'radial-gradient(circle, rgba(200,160,255,0.15) 0%, transparent 70%)' }} />
       </div>
 
-      {/* ═══════════════════════════════════════
-          SIDEBAR TOGGLE BUTTON (desktop)
-      ═══════════════════════════════════════ */}
-      <AnimatePresence>
-        {!sidebarOpen && (
-          <motion.button
-            className="fixed left-4 top-1/2 -translate-y-1/2 z-30 hidden lg:flex flex-col items-center gap-1 px-2 py-3 rounded-2xl shadow-2xl cursor-pointer"
-            style={{
-              background: 'linear-gradient(135deg, #7B2FFF 0%, #FFD700 100%)',
-              boxShadow: '0 8px 32px rgba(123,47,255,0.45)',
-            }}
-            onClick={() => setSidebarOpen(true)}
-            initial={{ opacity: 0, x: -20 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -20 }}
-            whileHover={{ scale: 1.08 }}
-            whileTap={{ scale: 0.95 }}
-            title="Open Menu"
-          >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round">
-              <line x1="3" y1="6" x2="21" y2="6"/>
-              <line x1="3" y1="12" x2="21" y2="12"/>
-              <line x1="3" y1="18" x2="21" y2="18"/>
-            </svg>
-          </motion.button>
-        )}
-      </AnimatePresence>
+
 
       {/* ═══════════════════════════════════════
           LEFT SIDEBAR PANEL (slide-in toggle)
@@ -863,10 +848,9 @@ export default function ChatWindow() {
               <div className="max-w-2xl w-full flex flex-col items-center">
                 {/* Logo — Robot mascot */}
                 <motion.div
-                  className="relative w-28 h-28 rounded-[32px] flex items-center justify-center mb-8 animate-float"
+                  className="relative w-28 h-28 rounded-[32px] flex items-center justify-center mb-8 animate-3d"
                   style={{
                     background: 'linear-gradient(135deg, #7B2FFF 0%, #FFD700 100%)',
-                    boxShadow: '0 20px 50px rgba(123,47,255,0.50), 0 4px 12px rgba(255,215,0,0.25)',
                   }}
                   initial={{ opacity: 0, scale: 0.6, rotate: -10 }}
                   animate={{ opacity: 1, scale: 1, rotate: 0 }}

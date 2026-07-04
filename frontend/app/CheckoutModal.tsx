@@ -283,53 +283,7 @@ export default function CheckoutModal({ cart, onClose, onConfirm, paymentLink, o
                 initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }}
                 transition={{ duration: 0.22, ease: [0.4, 0, 0.2, 1] }}>
 
-                {/* Agent auto-fill banner */}
-                <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl"
-                  style={{ background: 'linear-gradient(135deg, rgba(123,47,255,0.06), rgba(255,215,0,0.03))', border: '1px solid rgba(123,47,255,0.15)' }}>
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-7 h-7 rounded-lg flex items-center justify-center text-[11px] font-bold text-white"
-                      style={{ background: 'linear-gradient(135deg, #2AB8A0, #1E9C87)' }}>Z</div>
-                    <div>
-                      <p className="text-[12px] font-bold text-[#1A8A78]">Zara can auto-fill</p>
-                      <p className="text-[11px] text-black/40">Let the agent fill your delivery details</p>
-                    </div>
-                  </div>
-                  <motion.button
-                    onClick={handleAutoFill}
-                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-[12px] font-bold text-[#3B0764] flex-shrink-0 transition-all cursor-pointer"
-                    style={{
-                      background: 'linear-gradient(135deg, #FFD700, #F59E0B)',
-                      boxShadow: '0 3px 10px rgba(123, 47, 255, 0.25)',
-                    }}
-                    whileHover={{ scale: 1.02 }}
-                    whileTap={{ scale: 0.97 }}
-                  >
-                    {autoFilled ? (
-                      <>
-                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                          <polyline points="20 6 9 17 4 12"/>
-                        </svg>
-                        Filled!
-                      </>
-                    ) : (
-                      <>✨ Auto-fill</>
-                    )}
-                  </motion.button>
-                </div>
 
-                {autoFilled && (
-                  <motion.div
-                    className="flex items-center gap-2 px-3.5 py-2 rounded-xl text-[12px] font-medium"
-                    style={{ background: 'rgba(123,47,255,0.06)', border: '1px solid rgba(123,47,255,0.12)', color: '#FFD700' }}
-                    initial={{ opacity: 0, y: -6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                  >
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="20 6 9 17 4 12"/>
-                    </svg>
-                    Details auto-filled by Zara agent. Review and edit as needed.
-                  </motion.div>
-                )}
 
                 {/* Full Name */}
                 <div className="flex flex-col gap-1.5">
