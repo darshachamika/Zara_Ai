@@ -89,25 +89,6 @@ graph TD
 
 ---
 
-## 🌐 Production Deployment
-
-### Frontend (Deploying to Vercel)
-The frontend is a standard Next.js application that can be deployed to Vercel in seconds:
-1. Connect your repository to Vercel.
-2. Select `frontend` as the **Root Directory**.
-3. Set the `NEXT_PUBLIC_BACKEND_URL` environment variable to your deployed backend URL.
-
-### Backend (Deploying to Render or Railway)
-Because Vercel Free has a 10s execution timeout (not long enough for multiple tool executions + DeepSeek generation), we recommend hosting the backend on a standard server/container platform like **Render.com**:
-1. Connect your repository to Render.
-2. Choose **Web Service**.
-3. Select `backend` as the **Root Directory**.
-4. Set the **Build Command** to `pip install -r requirements.txt`.
-5. Set the **Start Command** to `gunicorn app:app`.
-6. Add the environment variable `NVIDIA_API_KEY`.
-
----
-
 ## 🛠️ Tool Definition Schemas
 
 Zara utilizes the following MCP tools dynamically parsed from the protocol server:
