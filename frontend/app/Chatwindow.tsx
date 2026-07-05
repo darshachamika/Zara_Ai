@@ -243,7 +243,7 @@ export default function ChatWindow() {
     try {
       const apiMsgs = [...messages, userMsg].map(m => ({ role: m.role, content: m.content }));
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 120000);
+      const timer = setTimeout(() => ctrl.abort(), 180000);
 
       const res = await fetch(`${BACKEND}/api/chat`, {
         method: 'POST',
@@ -289,12 +289,15 @@ export default function ChatWindow() {
       setStatus('connected');
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Unknown error';
-      const isNet = msg.includes('Failed to fetch') || msg.includes('abort');
+      const isAbort = msg.includes('abort') || (err instanceof DOMException && err.name === 'AbortError');
+      const isNet = msg.includes('Failed to fetch') || msg.includes('NetworkError');
       setMessages(prev => [
         ...prev,
         {
           role: 'assistant',
-          content: isNet
+          content: isAbort
+            ? 'The request took too long. Kapruka\'s servers might be busy — please try again in a moment! ⏳'
+            : isNet
             ? 'Unable to reach the server. Please make sure the backend is running on port 5000 and try again.'
             : `Something went wrong. ${msg}`,
           isError: true,
@@ -544,13 +547,9 @@ export default function ChatWindow() {
 
         {/* Brand */}
         <div className="flex items-center gap-3 px-6 py-5 border-b border-white/[0.06]">
-          <div className="relative w-14 h-14 rounded-2xl flex items-center justify-center shadow-lg flex-shrink-0"
+          <div className="relative w-14 h-14 rounded-2xl flex items-center justify-center shadow-lg flex-shrink-0 animate-float-logo"
             style={{ background: 'linear-gradient(135deg, #7B2FFF 0%, #FFD700 100%)', boxShadow: '0 6px 20px rgba(123,47,255,0.45)' }}>
             <RobotLogo size={32} color="#FFD700" />
-            {/* Hii speech bubble */}
-            <div className="absolute -top-2 -right-2 bg-yellow-400 text-purple-900 text-[8px] font-black px-1.5 py-0.5 rounded-full shadow-md leading-none">
-              Hii!
-            </div>
           </div>
           <div>
             <h1 className="font-extrabold text-[18px] text-white leading-none" style={{ fontFamily: 'Nunito, sans-serif' }}>Zara</h1>
@@ -785,12 +784,9 @@ export default function ChatWindow() {
                 <line x1="3" y1="18" x2="21" y2="18"/>
               </svg>
             </button>
-            <div className="relative w-9 h-9 rounded-xl flex items-center justify-center shadow-md flex-shrink-0"
+            <div className="relative w-9 h-9 rounded-xl flex items-center justify-center shadow-md flex-shrink-0 animate-float-logo"
               style={{ background: 'linear-gradient(135deg, #7B2FFF, #FFD700)' }}>
               <RobotLogo size={20} color="#FFD700" />
-              <div className="absolute -top-1.5 -right-1.5 bg-yellow-400 text-purple-900 text-[7px] font-black px-1 py-0.5 rounded-full leading-none shadow">
-                Hii!
-              </div>
             </div>
             <div>
               <span className="font-extrabold text-[16px] text-white" style={{ fontFamily: 'Nunito, sans-serif' }}>Zara</span>

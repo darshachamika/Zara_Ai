@@ -14,7 +14,9 @@ os.environ['PYTHONIOENCODING'] = 'utf-8'
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 from dotenv import load_dotenv
+# pyrefly: ignore [missing-import]
 from mcp import ClientSession
+# pyrefly: ignore [missing-import]
 from mcp.client.streamable_http import streamablehttp_client
 from openai import OpenAI
 
@@ -82,6 +84,7 @@ NEVER mix Sinhala script into English replies. NEVER write English paragraphs in
 === TOOL RULES ===
 - kapruka_search_products: limit=10 (integer), min_price/max_price=null, in_stock_only=false (boolean)
 - kapruka_list_categories: depth=1 (integer)
+- SPEED RULE: Use ONLY ONE kapruka_search_products call per turn. Pick the BEST single search query that covers what the user wants. Do NOT make multiple search calls — it makes the response too slow.
 - Always use tools for real product data — never make up prices or product names"""
 
 
@@ -215,7 +218,8 @@ async def get_mcp_tools_raw():
     return _cached_mcp_tools or []
 
 
-async def call_mcp_tool(tool_name: str, tool_args: dict):
+async def call_mcp_tool_single(tool_name: str, tool_args: dict):
+    """Call a single MCP tool (opens its own connection). Use call_mcp_tools_batch for multiple calls."""
     if tool_name == "add_to_cart":
         items = tool_args.get("params", {}).get("items", [])
         names = ", ".join(i.get("name", "item") for i in items)
@@ -242,13 +246,83 @@ async def call_mcp_tool(tool_name: str, tool_args: dict):
     return f"Tool error: rate limited after 3 retries"
 
 
+async def call_mcp_tools_batch(calls: list[tuple[str, dict]]) -> list[str]:
+    """Execute multiple MCP tool calls within a SINGLE session for speed.
+    
+    Args:
+        calls: List of (tool_name, tool_args) tuples.
+    Returns:
+        List of result strings in the same order.
+    """
+    results = [None] * len(calls)
+    mcp_calls = []  # (index, tool_name, tool_args)
+
+    # Handle client-side tools immediately
+    for i, (tool_name, tool_args) in enumerate(calls):
+        if tool_name == "add_to_cart":
+            items = tool_args.get("params", {}).get("items", [])
+            names = ", ".join(it.get("name", "item") for it in items)
+            results[i] = f"Added to cart: {names}"
+        elif tool_name == "show_checkout_button":
+            results[i] = "Checkout button displayed."
+        else:
+            mcp_calls.append((i, tool_name, tool_args))
+
+    # If no real MCP calls needed, return early
+    if not mcp_calls:
+        return results
+
+    # Execute all real MCP calls in ONE session
+    for attempt in range(3):
+        try:
+            async with streamablehttp_client(KAPRUKA_MCP_URL) as (read, write, _):
+                async with ClientSession(read, write) as session:
+                    await session.initialize()
+                    for idx, tool_name, tool_args in mcp_calls:
+                        if results[idx] is not None:
+                            continue  # Already resolved
+                        try:
+                            result = await session.call_tool(tool_name, tool_args)
+                            if result.content:
+                                results[idx] = result.content[0].text if hasattr(result.content[0], 'text') else str(result.content[0])
+                            else:
+                                results[idx] = "No result"
+                        except Exception as e:
+                            err_str = str(e)
+                            if '429' in err_str:
+                                print(f"MCP tool '{tool_name}' rate limited inside session")
+                                # Leave as None to retry
+                            else:
+                                results[idx] = f"Tool error: {e}"
+            break  # Session succeeded, exit retry loop
+        except Exception as e:
+            err_str = str(e)
+            if '429' in err_str:
+                wait_time = 2 ** attempt
+                print(f"MCP session rate limited, retrying in {wait_time}s... (attempt {attempt+1}/3)")
+                await asyncio.sleep(wait_time)
+            else:
+                # Connection-level error — fill remaining Nones
+                for idx, tool_name, tool_args in mcp_calls:
+                    if results[idx] is None:
+                        results[idx] = f"Tool error: {e}"
+                break
+
+    # Fill any remaining Nones (from rate limits that never resolved)
+    for i in range(len(results)):
+        if results[i] is None:
+            results[i] = "Tool error: rate limited after 3 retries"
+
+    return results
+
+
 def run_async(coro):
     try:
         loop = asyncio.get_event_loop()
         if loop.is_running():
             import concurrent.futures
             with concurrent.futures.ThreadPoolExecutor() as pool:
-                return pool.submit(lambda: asyncio.run(coro)).result(timeout=55)
+                return pool.submit(lambda: asyncio.run(coro)).result(timeout=110)
         return loop.run_until_complete(coro)
     except RuntimeError:
         loop = asyncio.new_event_loop()
@@ -384,13 +458,17 @@ def chat():
     if not client:
         return jsonify({"reply": "NVIDIA API key missing! Check .env file 🔧", "tool_calls": []}), 200
 
+    import time as _time
+
     try:
+        t0 = _time.time()
         # Get tools
         try:
             mcp_tools = run_async(get_mcp_tools_raw())
         except:
             mcp_tools = []
         openai_tools = build_openai_tools(mcp_tools)
+        print(f"[TIMING] tools loaded in {_time.time()-t0:.1f}s")
 
         # Detect language from last user message
         last_user_msg = next((m["content"] for m in reversed(messages) if m.get("role") == "user"), "")
@@ -424,18 +502,21 @@ REMEMBER: Customer is writing in English. Reply in warm, natural English like a 
         curr_model = model_name
         response_message = None
 
-        for _ in range(5):
+        for loop_i in range(3):
             try:
-                extra = {"tools": openai_tools, "tool_choice": "auto"} if openai_tools else {}
+                current_tools = None if tool_calls_made else openai_tools
+                extra = {"tools": current_tools, "tool_choice": "auto"} if current_tools else {}
+                t_llm = _time.time()
                 resp = client.chat.completions.create(
                     model=curr_model,
                     messages=history,
-                    max_tokens=1024,
+                    max_tokens=512,
                     temperature=0.7,
                     top_p=0.9,
                     extra_body={"chat_template_kwargs": {"thinking": False}},
                     **extra
                 )
+                print(f"[TIMING] LLM call #{loop_i+1} took {_time.time()-t_llm:.1f}s")
             except Exception as e:
                 err = str(e).lower()
                 if curr_model == model_name:
@@ -444,7 +525,7 @@ REMEMBER: Customer is writing in English. Reply in warm, natural English like a 
                     resp = client.chat.completions.create(
                         model=curr_model,
                         messages=history,
-                        max_tokens=1024,
+                        max_tokens=512,
                         temperature=0.7,
                         top_p=0.9,
                         extra_body={"chat_template_kwargs": {"thinking": False}},
@@ -463,6 +544,9 @@ REMEMBER: Customer is writing in English. Reply in warm, natural English like a 
             if not tool_calls:
                 break
 
+            # Prepare all tool calls for this iteration
+            batch_calls = []
+            batch_meta = []  # (tc, tool_name, tool_args)
             for tc in tool_calls:
                 tool_name = tc.function.name
                 try:
@@ -471,16 +555,23 @@ REMEMBER: Customer is writing in English. Reply in warm, natural English like a 
                     raw_args = {}
                 tool_args = fix_tool_args(tool_name, raw_args)
                 print(f"[TOOL] {tool_name} → {tool_args}")
+                batch_calls.append((tool_name, tool_args))
+                batch_meta.append((tc, tool_name, tool_args))
 
-                try:
-                    result = run_async(call_mcp_tool(tool_name, tool_args))
-                except Exception as e:
-                    result = f"Tool error: {e}"
+            # Execute ALL tool calls in a single MCP session
+            try:
+                t_mcp = _time.time()
+                batch_results = run_async(call_mcp_tools_batch(batch_calls))
+                print(f"[TIMING] MCP batch ({len(batch_calls)} calls) took {_time.time()-t_mcp:.1f}s")
+            except Exception as e:
+                batch_results = [f"Tool error: {e}"] * len(batch_calls)
 
-                # Truncate long results
+            for (tc, tool_name, tool_args), result in zip(batch_meta, batch_results):
                 result_str = str(result)[:1500]
                 tool_calls_made.append({"tool": tool_name, "args": tool_args, "result_preview": result_str[:300], "raw_result": result_str})
                 history.append({"role": "tool", "tool_call_id": tc.id, "name": tool_name, "content": result_str})
+
+        print(f"[TIMING] total chat processing: {_time.time()-t0:.1f}s")
 
         # Final text extraction
         final_text = response_message.content if response_message else None
@@ -490,7 +581,7 @@ REMEMBER: Customer is writing in English. Reply in warm, natural English like a 
                 fr = client.chat.completions.create(
                     model=curr_model,
                     messages=history,
-                    max_tokens=1024,
+                    max_tokens=512,
                     temperature=0.7,
                     top_p=0.9,
                     extra_body={"chat_template_kwargs": {"thinking": False}},

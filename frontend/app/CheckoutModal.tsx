@@ -31,13 +31,13 @@ const STEPS = [
 ];
 
 const inputBase =
-  'w-full px-4 py-3 rounded-xl border bg-white/90 text-[14px] text-[#1A1A1A] outline-none transition-all focus:ring-2 placeholder:text-black/25 font-medium';
-const labelBase = 'text-[12px] font-bold text-black/50 uppercase tracking-[0.06em]';
+  'w-full px-4 py-3 rounded-xl border border-white/10 bg-white/5 text-[14px] text-white outline-none transition-all focus:ring-2 focus:border-yellow-400 focus:ring-yellow-400/20 placeholder:text-white/25 font-medium';
+const labelBase = 'text-[12px] font-bold text-white/50 uppercase tracking-[0.06em]';
 
 function StepBar({ step }: { step: number }) {
   return (
-    <div className="flex items-center px-6 py-4 border-b border-black/[0.05] flex-shrink-0"
-      style={{ background: 'rgba(255,255,255,0.5)' }}>
+    <div className="flex items-center px-6 py-4 border-b border-white/[0.06] flex-shrink-0"
+      style={{ background: 'rgba(255,255,255,0.02)' }}>
       {STEPS.map((s, i) => (
         <div key={i} className="flex items-center flex-1">
           <div className="flex items-center gap-2">
@@ -47,7 +47,7 @@ function StepBar({ step }: { step: number }) {
                 ? 'text-white shadow-lg'
                 : i === step
                 ? 'text-white shadow-lg'
-                : 'bg-black/[0.05] text-black/30'
+                : 'bg-white/10 text-white/30'
             }`}
             style={i < step
               ? { background: 'linear-gradient(135deg, #2AB8A0, #1E9C87)', boxShadow: '0 3px 10px rgba(42,184,160,0.35)' }
@@ -64,14 +64,14 @@ function StepBar({ step }: { step: number }) {
             </div>
             {/* Label */}
             <span className={`text-[12px] font-bold whitespace-nowrap ${
-              i < step ? 'text-[#2AB8A0]' : i === step ? 'text-[#F59E0B]' : 'text-black/25'
+              i < step ? 'text-[#2AB8A0]' : i === step ? 'text-[#F59E0B]' : 'text-white/20'
             }`}>
               {s.icon} {s.label}
             </span>
           </div>
           {/* Connector */}
           {i < STEPS.length - 1 && (
-            <div className="h-0.5 flex-1 mx-2 rounded-full overflow-hidden bg-black/[0.06]">
+            <div className="h-0.5 flex-1 mx-2 rounded-full overflow-hidden bg-white/10">
               <motion.div
                 className="h-full rounded-full"
                 style={{ background: 'linear-gradient(90deg, #2AB8A0, #FFD700)' }}
@@ -231,9 +231,10 @@ export default function CheckoutModal({ cart, onClose, onConfirm, paymentLink, o
         key="checkout-modal"
         className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[min(620px,96vw)] max-h-[92vh] flex flex-col rounded-3xl overflow-hidden z-[70]"
         style={{
-          background: 'rgba(254,250,245,0.98)',
+          background: 'rgba(20, 10, 40, 0.95)',
           backdropFilter: 'blur(30px)',
-          boxShadow: '0 30px 80px rgba(0,0,0,0.22), 0 6px 20px rgba(0,0,0,0.10)',
+          border: '1px solid rgba(255, 255, 255, 0.08)',
+          boxShadow: '0 30px 80px rgba(0,0,0,0.5), 0 6px 20px rgba(0,0,0,0.3)',
         }}
         initial={{ opacity: 0, scale: 0.92, y: 30 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -241,7 +242,7 @@ export default function CheckoutModal({ cart, onClose, onConfirm, paymentLink, o
         transition={{ type: 'spring', damping: 28, stiffness: 250 }}
       >
         {/* Header */}
-        <div className="flex items-center gap-4 px-6 py-5 border-b border-black/[0.06] flex-shrink-0">
+        <div className="flex items-center gap-4 px-6 py-5 border-b border-white/[0.08] flex-shrink-0">
           <div className="w-11 h-11 rounded-2xl flex items-center justify-center flex-shrink-0"
             style={{
               background: 'linear-gradient(135deg, #7B2FFF, #5C1FFF)',
@@ -254,16 +255,16 @@ export default function CheckoutModal({ cart, onClose, onConfirm, paymentLink, o
             </svg>
           </div>
           <div className="flex-1">
-            <h2 className="font-extrabold text-[20px] text-[#1A1A1A] leading-none" style={{ fontFamily: 'Nunito, sans-serif' }}>
+            <h2 className="font-extrabold text-[20px] text-white leading-none" style={{ fontFamily: 'Nunito, sans-serif' }}>
               Checkout
             </h2>
-            <p className="text-[12px] text-black/40 mt-0.5">
+            <p className="text-[12px] text-white/50 mt-0.5">
               {cart.length} item{cart.length !== 1 ? 's' : ''} · Rs. {total.toLocaleString()}
             </p>
           </div>
           <button
             onClick={onClose}
-            className="w-9 h-9 rounded-xl bg-black/[0.05] text-black/35 flex items-center justify-center hover:bg-black/[0.09] hover:text-[#333] transition-all flex-shrink-0"
+            className="w-9 h-9 rounded-xl bg-white/10 text-white/70 flex items-center justify-center hover:bg-white/20 hover:text-white transition-all flex-shrink-0"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
@@ -289,7 +290,7 @@ export default function CheckoutModal({ cart, onClose, onConfirm, paymentLink, o
                 <div className="flex flex-col gap-1.5">
                   <label className={labelBase}>Full Name</label>
                   <input
-                    className={`${inputBase} ${errors.name ? 'border-[#FF6B8A] ring-[#FF6B8A]/10' : 'border-black/10 focus:border-[#7B2FFF] focus:ring-[#7B2FFF]/10'}`}
+                    className={`${inputBase} ${errors.name ? 'border-[#FF6B8A] ring-[#FF6B8A]/10' : 'border-white/10 focus:border-yellow-400 focus:ring-yellow-400/20'}`}
                     placeholder="e.g. Nuwan Perera"
                     value={details.name}
                     onChange={e => set('name', e.target.value)}
@@ -302,7 +303,7 @@ export default function CheckoutModal({ cart, onClose, onConfirm, paymentLink, o
                   <div className="flex flex-col gap-1.5">
                     <label className={labelBase}>Phone</label>
                     <input
-                      className={`${inputBase} ${errors.phone ? 'border-[#FF6B8A] ring-[#FF6B8A]/10' : 'border-black/10 focus:border-[#7B2FFF] focus:ring-[#7B2FFF]/10'}`}
+                      className={`${inputBase} ${errors.phone ? 'border-[#FF6B8A] ring-[#FF6B8A]/10' : 'border-white/10 focus:border-yellow-400 focus:ring-yellow-400/20'}`}
                       placeholder="07X XXXXXXX"
                       value={details.phone}
                       onChange={e => set('phone', e.target.value)}
@@ -312,7 +313,7 @@ export default function CheckoutModal({ cart, onClose, onConfirm, paymentLink, o
                   <div className="flex flex-col gap-1.5">
                     <label className={labelBase}>Email</label>
                     <input
-                      className={`${inputBase} ${errors.email ? 'border-[#FF6B8A] ring-[#FF6B8A]/10' : 'border-black/10 focus:border-[#7B2FFF] focus:ring-[#7B2FFF]/10'}`}
+                      className={`${inputBase} ${errors.email ? 'border-[#FF6B8A] ring-[#FF6B8A]/10' : 'border-white/10 focus:border-yellow-400 focus:ring-yellow-400/20'}`}
                       placeholder="you@email.com"
                       value={details.email}
                       onChange={e => set('email', e.target.value)}
@@ -326,12 +327,13 @@ export default function CheckoutModal({ cart, onClose, onConfirm, paymentLink, o
                   <div className="flex flex-col gap-1.5">
                     <label className={labelBase}>Delivery City</label>
                     <select
-                      className={`${inputBase} ${errors.city ? 'border-[#FF6B8A] ring-[#FF6B8A]/10' : 'border-black/10 focus:border-[#7B2FFF] focus:ring-[#7B2FFF]/10'}`}
+                      className={`${inputBase} ${errors.city ? 'border-[#FF6B8A] ring-[#FF6B8A]/10' : 'border-white/10 focus:border-yellow-400 focus:ring-yellow-400/20'}`}
+                      style={{ backgroundColor: '#1A0A2E', color: 'white' }}
                       value={details.city}
                       onChange={e => set('city', e.target.value)}
                     >
-                      <option value="">Select city…</option>
-                      {SRI_LANKA_CITIES.map(c => <option key={c}>{c}</option>)}
+                      <option value="" style={{ backgroundColor: '#1A0A2E', color: 'white' }}>Select city…</option>
+                      {SRI_LANKA_CITIES.map(c => <option key={c} style={{ backgroundColor: '#1A0A2E', color: 'white' }}>{c}</option>)}
                     </select>
                     {errors.city && <span className="text-[11px] text-[#FF6B8A] font-semibold">⚠ {errors.city}</span>}
                   </div>
@@ -339,7 +341,8 @@ export default function CheckoutModal({ cart, onClose, onConfirm, paymentLink, o
                     <label className={labelBase}>Delivery Date</label>
                     <input
                       type="date"
-                      className={`${inputBase} border-black/10 focus:border-[#7B2FFF] focus:ring-[#7B2FFF]/10`}
+                      className={`${inputBase} border-white/10 focus:border-yellow-400 focus:ring-yellow-400/20`}
+                      style={{ backgroundColor: '#1A0A2E', color: 'white', scheme: 'dark' }}
                       value={details.date}
                       min={new Date(Date.now() + 86400000).toISOString().split('T')[0]}
                       onChange={e => set('date', e.target.value)}
@@ -351,7 +354,7 @@ export default function CheckoutModal({ cart, onClose, onConfirm, paymentLink, o
                 <div className="flex flex-col gap-1.5">
                   <label className={labelBase}>Delivery Address</label>
                   <textarea
-                    className={`${inputBase} resize-none ${errors.address ? 'border-[#FF6B8A] ring-[#FF6B8A]/10' : 'border-black/10 focus:border-[#7B2FFF] focus:ring-[#7B2FFF]/10'}`}
+                    className={`${inputBase} resize-none ${errors.address ? 'border-[#FF6B8A] ring-[#FF6B8A]/10' : 'border-white/10 focus:border-yellow-400 focus:ring-yellow-400/20'}`}
                     placeholder="House no, street, area…"
                     rows={2}
                     value={details.address}
@@ -361,12 +364,12 @@ export default function CheckoutModal({ cart, onClose, onConfirm, paymentLink, o
                 </div>
 
                 {/* Save profile details checkbox */}
-                <label className="flex items-center gap-2 mt-2 cursor-pointer select-none text-[12px] font-bold text-black/50">
+                <label className="flex items-center gap-2 mt-2 cursor-pointer select-none text-[12px] font-bold text-white/50">
                   <input
                     type="checkbox"
                     checked={saveProfile}
                     onChange={e => setSaveProfile(e.target.checked)}
-                    className="w-4 h-4 rounded border-black/10 text-[#7B2FFF] focus:ring-[#7B2FFF]/20 cursor-pointer"
+                    className="w-4 h-4 rounded border-white/10 bg-white/5 text-yellow-400 focus:ring-yellow-400/20 cursor-pointer"
                   />
                   <span>Save details to my Zara Profile for next time</span>
                 </label>
@@ -379,37 +382,37 @@ export default function CheckoutModal({ cart, onClose, onConfirm, paymentLink, o
                 initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }}
                 transition={{ duration: 0.22, ease: [0.4, 0, 0.2, 1] }}>
 
-                <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-black/35">Order Review</p>
+                <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-white/40">Order Review</p>
 
                 {/* Cart items */}
-                <div className="flex flex-col gap-2 max-h-[200px] overflow-y-auto rounded-2xl border border-black/[0.06] p-3 bg-white/70 scrollbar-thin">
+                <div className="flex flex-col gap-2 max-h-[200px] overflow-y-auto rounded-2xl border border-white/10 p-3 bg-white/5 scrollbar-thin">
                   {cart.map((item, i) => (
-                    <div key={i} className="flex items-center gap-3 py-2 border-b border-black/[0.04] last:border-0">
+                    <div key={i} className="flex items-center gap-3 py-2 border-b border-white/5 last:border-0">
                       <div className="w-10 h-10 rounded-xl overflow-hidden flex items-center justify-center text-[18px] flex-shrink-0"
-                        style={{ background: 'linear-gradient(135deg, rgba(123,47,255,0.08), rgba(123,47,255,0.03))' }}>
+                        style={{ background: 'linear-gradient(135deg, rgba(255,255,255,0.08), rgba(255,255,255,0.03))' }}>
                         {item.image ? <img src={item.image} alt={item.name} className="w-full h-full object-cover" /> : '🛍️'}
                       </div>
                       <div className="flex-1 min-w-0">
-                        <p className="text-[13px] font-semibold text-[#1A1A1A] truncate">{item.name}</p>
-                        {item.category && <p className="text-[10px] text-black/35">{item.category}</p>}
+                        <p className="text-[13px] font-semibold text-white truncate">{item.name}</p>
+                        {item.category && <p className="text-[10px] text-white/50">{item.category}</p>}
                       </div>
-                      <span className="text-[13px] font-bold text-[#7B2FFF] flex-shrink-0">Rs. {item.price?.toLocaleString()}</span>
+                      <span className="text-[13px] font-bold text-yellow-400 flex-shrink-0">Rs. {item.price?.toLocaleString()}</span>
                     </div>
                   ))}
                 </div>
 
                 {/* Price summary */}
                 <div className="rounded-2xl p-4 flex flex-col gap-2.5"
-                  style={{ background: 'rgba(123,47,255,0.04)', border: '1px solid rgba(123,47,255,0.10)' }}>
-                  <div className="flex justify-between text-[13px] text-[#444]">
+                  style={{ background: 'rgba(255, 215, 0, 0.05)', border: '1px solid rgba(255, 215, 0, 0.15)' }}>
+                  <div className="flex justify-between text-[13px] text-white/80">
                     <span>Subtotal ({cart.length} items)</span>
-                    <span className="font-medium">Rs. {total.toLocaleString()}</span>
+                    <span className="font-medium text-white">Rs. {total.toLocaleString()}</span>
                   </div>
-                  <div className="flex justify-between text-[13px] text-[#444]">
+                  <div className="flex justify-between text-[13px] text-white/80">
                     <span>Delivery fee</span>
-                    <span className="text-[11px] text-black/40 italic">Calculated at checkout</span>
+                    <span className="text-[11px] text-white/45 italic">Calculated at checkout</span>
                   </div>
-                  <div className="flex justify-between font-bold text-[16px] text-[#7B2FFF] pt-2 border-t border-[rgba(123,47,255,0.12)] font-[family-name:var(--font-nunito)]">
+                  <div className="flex justify-between font-bold text-[16px] text-yellow-400 pt-2 border-t border-white/10 font-[family-name:var(--font-nunito)]">
                     <span>Total (approx.)</span>
                     <span>Rs. {total.toLocaleString()}+</span>
                   </div>
@@ -417,7 +420,7 @@ export default function CheckoutModal({ cart, onClose, onConfirm, paymentLink, o
 
                 {/* Delivery summary card */}
                 <div className="rounded-2xl p-4 flex flex-col gap-2.5"
-                  style={{ background: 'rgba(42,184,160,0.04)', border: '1px solid rgba(42,184,160,0.12)' }}>
+                  style={{ background: 'rgba(42, 184, 160, 0.06)', border: '1px solid rgba(42, 184, 160, 0.18)' }}>
                   <p className="text-[11px] font-bold uppercase tracking-[0.07em] text-[#2AB8A0]">Delivery Details</p>
                   {[
                     { icon: '👤', label: 'Name', value: details.name },
@@ -429,8 +432,8 @@ export default function CheckoutModal({ cart, onClose, onConfirm, paymentLink, o
                   ].map(row => (
                     <div key={row.label} className="flex items-start gap-2 text-[12px]">
                       <span className="flex-shrink-0">{row.icon}</span>
-                      <span className="text-black/40 font-medium min-w-[52px]">{row.label}</span>
-                      <span className="font-semibold text-[#1A1A1A] flex-1">{row.value}</span>
+                      <span className="text-white/50 font-medium min-w-[52px]">{row.label}</span>
+                      <span className="font-semibold text-white flex-1">{row.value}</span>
                     </div>
                   ))}
                 </div>
@@ -446,16 +449,16 @@ export default function CheckoutModal({ cart, onClose, onConfirm, paymentLink, o
                 {isLoading ? (
                   <div className="flex flex-col items-center justify-center gap-5 py-14 text-center">
                     <div className="relative">
-                      <div className="w-16 h-16 rounded-full border-[3px] border-[rgba(123,47,255,0.12)] border-t-[#7B2FFF] animate-spin-smooth" />
+                      <div className="w-16 h-16 rounded-full border-[3px] border-[rgba(255,255,255,0.12)] border-t-yellow-400 animate-spin-smooth" />
                       <div className="absolute inset-0 flex items-center justify-center text-[20px]">🛒</div>
                     </div>
                     <div>
-                      <p className="text-[16px] font-bold text-[#1A1A1A]" style={{ fontFamily: 'Nunito, sans-serif' }}>Creating your order…</p>
-                      <p className="text-[12px] text-black/40 mt-1">Connecting to Kapruka checkout</p>
+                      <p className="text-[16px] font-bold text-white" style={{ fontFamily: 'Nunito, sans-serif' }}>Creating your order…</p>
+                      <p className="text-[12px] text-white/50 mt-1">Connecting to Kapruka checkout</p>
                     </div>
                     <div className="flex items-center gap-2 px-4 py-2 rounded-full text-[12px] font-medium"
-                      style={{ background: 'rgba(123,47,255,0.07)', border: '1px solid rgba(123,47,255,0.15)', color: '#7B2FFF' }}>
-                      <span className="w-2 h-2 rounded-full bg-[#7B2FFF] animate-blink" />
+                      style={{ background: 'rgba(255, 215, 0, 0.08)', border: '1px solid rgba(255, 215, 0, 0.20)', color: '#FFD700' }}>
+                      <span className="w-2 h-2 rounded-full bg-yellow-400 animate-blink" />
                       Processing payment details
                     </div>
                   </div>
@@ -477,19 +480,19 @@ export default function CheckoutModal({ cart, onClose, onConfirm, paymentLink, o
                     </motion.div>
 
                     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}>
-                      <h3 className="font-extrabold text-[24px] text-[#1A1A1A]" style={{ fontFamily: 'Nunito, sans-serif' }}>
+                      <h3 className="font-extrabold text-[24px] text-white" style={{ fontFamily: 'Nunito, sans-serif' }}>
                         Order Created! 🎉
                       </h3>
                       {orderNumber && (
                         <div className="inline-flex items-center gap-2 mt-2 px-4 py-1.5 rounded-full text-[13px] font-bold"
-                          style={{ background: 'rgba(42,184,160,0.08)', border: '1px solid rgba(42,184,160,0.20)', color: '#1A8A78' }}>
+                          style={{ background: 'rgba(42,184,160,0.12)', border: '1px solid rgba(42,184,160,0.30)', color: '#2AB8A0' }}>
                           <span className="w-2 h-2 rounded-full bg-[#2AB8A0]" />
                           Order #{orderNumber}
                         </div>
                       )}
                     </motion.div>
 
-                    <motion.p className="text-[13px] text-black/45 max-w-[280px] leading-relaxed"
+                    <motion.p className="text-[13px] text-white/70 max-w-[280px] leading-relaxed"
                       initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.3 }}>
                       Your order is confirmed! Click below to complete payment on Kapruka.
                     </motion.p>
@@ -519,7 +522,7 @@ export default function CheckoutModal({ cart, onClose, onConfirm, paymentLink, o
                       </svg>
                     </motion.a>
 
-                    <p className="text-[11px] text-black/35 flex items-center gap-1.5">
+                    <p className="text-[11px] text-white/50 flex items-center gap-1.5">
                       <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                         <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
                       </svg>
@@ -530,12 +533,12 @@ export default function CheckoutModal({ cart, onClose, onConfirm, paymentLink, o
                   <div className="flex flex-col items-center gap-4 py-10 text-center">
                     <div className="text-[44px]">⚠️</div>
                     <div>
-                      <h3 className="text-[17px] font-bold text-[#1A1A1A]">Couldn&apos;t create order</h3>
-                      <p className="text-[13px] text-black/45 mt-1">Please try again or contact Kapruka support.</p>
+                      <h3 className="text-[17px] font-bold text-white">Couldn&apos;t create order</h3>
+                      <p className="text-[13px] text-white/55 mt-1">Please try again or contact Kapruka support.</p>
                     </div>
                     <button
-                      className="px-6 py-3 rounded-xl text-[13px] font-bold text-[#555] transition-all hover:bg-black/[0.04]"
-                      style={{ border: '1.5px solid rgba(0,0,0,0.10)' }}
+                      className="px-6 py-3 rounded-xl text-[13px] font-bold text-white/80 transition-all hover:bg-white/10"
+                      style={{ border: '1.5px solid rgba(255,255,255,0.15)' }}
                       onClick={() => setStep(1)}
                     >
                       ← Go Back
@@ -548,12 +551,12 @@ export default function CheckoutModal({ cart, onClose, onConfirm, paymentLink, o
         </div>
 
         {/* Footer */}
-        <div className="flex gap-3 px-6 py-4 border-t border-black/[0.06] flex-shrink-0 justify-end"
-          style={{ background: 'rgba(245,239,230,0.70)' }}>
+        <div className="flex gap-3 px-6 py-4 border-t border-white/[0.08] flex-shrink-0 justify-end"
+          style={{ background: 'rgba(20, 10, 40, 0.98)' }}>
           {step > 0 && step < 2 && !isLoading && (
             <button
-              className="px-5 py-3 rounded-xl text-[13px] font-bold text-[#555] transition-all hover:bg-black/[0.04]"
-              style={{ border: '1.5px solid rgba(0,0,0,0.09)' }}
+              className="px-5 py-3 rounded-xl text-[13px] font-bold text-white/70 transition-all hover:bg-white/10"
+              style={{ border: '1.5px solid rgba(255,255,255,0.12)' }}
               onClick={() => setStep(s => s - 1)}
             >
               ← Back
@@ -588,12 +591,12 @@ export default function CheckoutModal({ cart, onClose, onConfirm, paymentLink, o
             <motion.button
               className="px-6 py-3 rounded-xl text-[14px] font-bold transition-all"
               style={{
-                background: 'rgba(42,184,160,0.12)',
-                border: '1px solid rgba(42,184,160,0.25)',
-                color: '#1A8A78',
+                background: 'rgba(42,184,160,0.15)',
+                border: '1px solid rgba(42,184,160,0.40)',
+                color: '#2AB8A0',
               }}
               onClick={onClose}
-              whileHover={{ background: 'rgba(42,184,160,0.20)' }}
+              whileHover={{ background: 'rgba(42,184,160,0.25)' }}
               whileTap={{ scale: 0.97 }}
             >
               Done ✓

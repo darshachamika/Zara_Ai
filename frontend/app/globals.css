@@ -93,6 +93,13 @@
   from { transform: scaleY(0); transform-origin: top; }
   to   { transform: scaleY(1); transform-origin: top; }
 }
+@keyframes floatLogo {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+.animate-float-logo {
+  animation: floatLogo 2.5s ease-in-out infinite;
+}
 
 .animate-blink         { animation: blink 2s ease-in-out infinite; }
 .animate-typing-1      { animation: typingBounce 1.4s ease-in-out infinite; }
