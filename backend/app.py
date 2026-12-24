@@ -4,6 +4,7 @@ import json
 import asyncio
 import traceback
 import re
+import guards
 
 # Fix Windows UTF-8 encoding for Sinhala/emoji
 if sys.platform == 'win32':
@@ -23,7 +24,18 @@ from openai import OpenAI
 load_dotenv()
 
 app = Flask(__name__)
-CORS(app, resources={r"/api/*": {"origins": "*"}})
+app.config["MAX_CONTENT_LENGTH"] = 96000
+origins = [s.strip() for s in os.getenv("ZARA_ORIGINS","https://zaraai-eta.vercel.app,http://localhost:3000,http://127.0.0.1:3000").split(",")]
+CORS(app, resources={r"/api/*": {"origins": origins}})
+
+
+@app.before_request
+def protect():
+    if request.path.startswith("/api/") and request.path != "/api/health":
+        if request.origin and request.origin not in origins:
+            return jsonify(error="Origin unavailable"),403
+        if request.method != "OPTIONS" and guards.limited(request.remote_addr):
+            return jsonify(error="Too many requests. Wait one minute."),429
 
 # Configure NVIDIA DeepSeek v4 Pro
 nvidia_key = os.getenv("NVIDIA_API_KEY")
@@ -32,7 +44,7 @@ model_name = None
 
 if nvidia_key:
     client = OpenAI(
-        api_key=nvidia_key,
+        api_key=nvidia_key, timeout=45, max_retries=0,
         base_url="https://integrate.api.nvidia.com/v1"
     )
     model_name = "deepseek-ai/deepseek-v4-pro"
@@ -273,7 +285,7 @@ async def call_mcp_tools_batch(calls: list[tuple[str, dict]]) -> list[str]:
         return results
 
     # Execute all real MCP calls in ONE session
-    for attempt in range(3):
+    for attempt in range(1 if any(name == guards.CREATE for _,name,_ in mcp_calls) else 3):
         try:
             async with streamablehttp_client(KAPRUKA_MCP_URL) as (read, write, _):
                 async with ClientSession(read, write) as session:
@@ -437,7 +449,7 @@ def clean_reply(text: str) -> str:
 
 @app.route("/api/health", methods=["GET"])
 def health():
-    return jsonify({"status": "ok", "message": f"Kapi running with {model_name}! 🛍️"})
+    return jsonify({"status": "ok", "message": f"Zara running with {model_name}! 🛍️"})
 
 
 @app.route("/api/tools", methods=["GET"])
@@ -451,7 +463,11 @@ def list_tools():
 
 @app.route("/api/chat", methods=["POST"])
 def chat():
-    data = request.json
+    data = request.get_json(silent=True)
+    if not guards.valid(data):
+        return jsonify(error="Check the message or checkout details."),400
+    checkout = data.get("checkout") is True
+    permitted = {guards.CREATE} if checkout else guards.READ
     messages = data.get("messages", [])
     if not messages:
         return jsonify({"error": "No messages"}), 400
@@ -467,13 +483,17 @@ def chat():
             mcp_tools = run_async(get_mcp_tools_raw())
         except:
             mcp_tools = []
-        openai_tools = build_openai_tools(mcp_tools)
+        openai_tools = [tool for tool in build_openai_tools(mcp_tools)
+                        if tool["function"]["name"] in permitted]
+        if checkout and not openai_tools:
+            return jsonify(error="Checkout unavailable"),503
         print(f"[TIMING] tools loaded in {_time.time()-t0:.1f}s")
 
         # Detect language from last user message
         last_user_msg = next((m["content"] for m in reversed(messages) if m.get("role") == "user"), "")
-        lang = detect_language(last_user_msg)
-        print(f"[LANG] {lang.upper()} — '{last_user_msg[:50]}'")
+        lang = data.get("language")
+        if lang not in ("english","sinhala","singlish"):
+            lang = detect_language(last_user_msg)
 
         # Language-specific instruction injected into system prompt
         lang_rules = {
@@ -493,6 +513,10 @@ REMEMBER: Customer is writing in English. Reply in warm, natural English like a 
 
         system = SYSTEM_PROMPT + lang_rules.get(lang, lang_rules["english"])
 
+        if checkout:
+            system = "Use kapruka_create_order once for the explicitly reviewed items and customer details. Never invent missing data."
+        else:
+            system += " Orders require the app checkout. Never say payment or an order succeeded in chat."
         # Build history
         history = [{"role": "system", "content": system}]
         for m in messages:
@@ -549,18 +573,21 @@ REMEMBER: Customer is writing in English. Reply in warm, natural English like a 
             batch_meta = []  # (tc, tool_name, tool_args)
             for tc in tool_calls:
                 tool_name = tc.function.name
+                if tool_name not in permitted or len(tool_calls)>5 or (checkout and (len(tool_calls)!=1 or tool_calls_made)):
+                    return jsonify(error="Please review your selection and try again."),400
                 try:
                     raw_args = json.loads(tc.function.arguments) if tc.function.arguments else {}
                 except:
                     raw_args = {}
                 tool_args = fix_tool_args(tool_name, raw_args)
-                print(f"[TOOL] {tool_name} → {tool_args}")
                 batch_calls.append((tool_name, tool_args))
                 batch_meta.append((tc, tool_name, tool_args))
 
             # Execute ALL tool calls in a single MCP session
             try:
                 t_mcp = _time.time()
+                if checkout and not guards.reserve(data["order_key"]):
+                    return jsonify(error="Already submitted. Check order history before retrying."),409
                 batch_results = run_async(call_mcp_tools_batch(batch_calls))
                 print(f"[TIMING] MCP batch ({len(batch_calls)} calls) took {_time.time()-t_mcp:.1f}s")
             except Exception as e:
@@ -568,15 +595,17 @@ REMEMBER: Customer is writing in English. Reply in warm, natural English like a 
 
             for (tc, tool_name, tool_args), result in zip(batch_meta, batch_results):
                 result_str = str(result)[:1500]
-                tool_calls_made.append({"tool": tool_name, "args": tool_args, "result_preview": result_str[:300], "raw_result": result_str})
+                tool_calls_made.append({"tool": tool_name, "args": tool_args, "result_preview": result_str[:300], "raw_result": str(result)[:60000] if tool_name in ("kapruka_search_products","kapruka_get_product",guards.CREATE) else result_str})
                 history.append({"role": "tool", "tool_call_id": tc.id, "name": tool_name, "content": result_str})
 
+            if checkout:
+                break
         print(f"[TIMING] total chat processing: {_time.time()-t0:.1f}s")
 
         # Final text extraction
         final_text = response_message.content if response_message else None
 
-        if not final_text and tool_calls_made:
+        if not final_text and tool_calls_made and not checkout:
             try:
                 fr = client.chat.completions.create(
                     model=curr_model,
@@ -607,16 +636,14 @@ REMEMBER: Customer is writing in English. Reply in warm, natural English like a 
 
         return jsonify({
             "reply": final_text,
-            "tool_calls": tool_calls_made,
-            "payment_url": payment_url,
+            "tool_calls": [] if checkout else tool_calls_made,
+            "payment_url": guards.payment(payment_url) if payment_url else None,
             "order_number": order_number,
             "usage": {},
             "lang_detected": lang
         })
 
     except Exception as e:
-        print(f"[ERROR] {e}")
-        traceback.print_exc()
         err = str(e).lower()
         if "quota" in err or "rate" in err or "429" in err:
             msg = "We've hit the API rate limit. Please wait a moment and try again."
