@@ -158,11 +158,30 @@ def product_rows(raw, query):
             else:
                 for v in obj.values():
                     walk(v)
-        elif isinstance(obj,str) and obj.strip().startswith(('[','{')):
-            try:
-                walk(json.loads(obj))
-            except ValueError:
-                pass
+        elif isinstance(obj,str):
+            if obj.strip().startswith(('[','{')):
+                try:
+                    walk(json.loads(obj))
+                    return
+                except ValueError:
+                    pass
+            text = obj.replace('**','').replace('\\n','\n')
+            price_pattern = r'(?i)(?:Rs\.?|LKR|price\s*[:=])\s*([0-9][0-9,]*(?:\.\d+)?)'
+            previous = 0
+            for m in re.finditer(price_pattern,text):
+                prefix=text[previous:m.start()]
+                previous=m.end()
+                lines=[x.strip(' \t|-–—:•*') for x in prefix.splitlines() if x.strip(' \t|-–—:•*')]
+                for line in reversed(lines):
+                    name=re.sub(r'(?i)^(?:\d+[.)]|product name:|name:)\s*','',line)
+                    name=re.sub(r'(?i)\s*(?:price|cost|\()?[\s:|–—-]*$','',name)
+                    name=re.sub(r'\[([^\]]+)\]\(https?://[^)]+\)',r'\1',name)
+                    if len(name)<4 or len(name)>200 or not re.search('[a-zA-Z]',name) or re.match(r'(?i)(?:https?:|image:|product_id:|sku:|code:|price:|stock:|category:|id:)',name):
+                        continue
+                    walk(dict(name=name,price=m[1]))
+                    break
+            if not rows:
+                print('Catalog format',re.sub('[^\\W_]', 'x', text[:270]),flush=True)
     walk(raw)
     if not rows:
         print("Catalog fields", re.findall(r'"([A-Za-z_]{2,32})"\s*:',str(raw))[:23],flush=True)
@@ -669,6 +688,8 @@ REMEMBER: Customer is writing in English. Reply in warm, natural English like a 
         # Final text extraction
         final_text = response_message.content if response_message else None
 
+        if not final_text and tool_calls_made and not checkout and tool_calls_made[0]["tool"]=="kapruka_search_products":
+            final_text="I couldn’t verify matching products. Try a different product name or budget."
         if not final_text and tool_calls_made and not checkout:
             try:
                 fr = client.chat.completions.create(
