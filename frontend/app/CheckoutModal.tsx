@@ -124,6 +124,7 @@ export default function CheckoutModal({ cart, onClose, onConfirm, paymentLink, o
       if (saveProfile) {
         try {
           localStorage.setItem('zara_profile', JSON.stringify({
+            ...JSON.parse(localStorage.getItem('zara_profile') || '{}'),
             name: details.name,
             phone: details.phone,
             email: details.email,
