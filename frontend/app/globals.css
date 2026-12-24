@@ -1,195 +1,108 @@
 @import "tailwindcss";
-
-@theme {
-  --font-inter: 'Inter', sans-serif;
-  --font-nunito: 'Nunito', sans-serif;
-  --font-outfit: 'Outfit', sans-serif;
-  --font-sinhala: 'Noto Sans Sinhala', sans-serif;
-  --color-brand: #E8772E;
-  --color-brand-light: #F5A44A;
-  --color-teal: #2AB8A0;
-  --color-teal-dark: #1E9C87;
-  --color-purple: #8C52FF;
-  --color-warm: #F5EFE6;
+.zara{--bg:#050810;--panel:#0c1321;--tile:#ffffff08;--edge:#93b8ff24;--ink:#f3f7ff;--sub:#a4b5ce;--blue:#79dfff;color-scheme:dark;height:100dvh;background:radial-gradient(ellipse at 70% 12%,#2563eb20,transparent 55%),var(--bg);color:var(--ink);font:15px/1.6 Inter,"Noto Sans Sinhala",sans-serif}
+.zara.day{--bg:#eff5ff;--panel:white;--tile:#3560ad0a;--edge:#24427329;--ink:#101e38;--sub:#495e79;--blue:#005caf;color-scheme:light}
+:is(.welcome,.workspace,dialog) :is(button,input,select),.composer,article{background:var(--tile);border:1px solid var(--edge);border-radius:13px;padding:10px 14px;transition:.2s}
+:is(.welcome,.workspace,dialog) button,.logo,.row,.composer,.line,header,nav{display:flex;align-items:center;gap:10px}
+:is(.welcome,.workspace,dialog) button{cursor:pointer;justify-content:center;font-weight:500;line-height:1.4}
+:is(.welcome,.workspace,dialog) button:is(:hover,[aria-pressed=true]){background:#2285ff2b;border-color:#409cff99;color:var(--blue)}
+button:disabled{opacity:.55;cursor:wait}
+:is(.welcome,.workspace,dialog) button.cta{background:linear-gradient(115deg,#1553db,#126ebd);color:white;border-color:#71bdff70;box-shadow:0 6px 30px #056aff30;font-weight:650}
+button.cta:hover{filter:brightness(1.2)}
+:is(.welcome,.workspace,dialog) svg{width:19px;height:19px;flex:none}
+.logo,h1,h2,h3,.birth{font-family:"Space Grotesk",sans-serif;font-weight:700;letter-spacing:-.045em}
+.logo,h3{margin-right:auto;font-size:22px}
+.orb{display:inline-grid;place-items:center;width:1.65em;aspect-ratio:1;border-radius:50%;font:bold normal 22px "Space Grotesk";color:white;background:radial-gradient(circle at 34% 15%,#63edff,#185eee 45%,#081c55 80%);box-shadow:inset 0 0 6px #9af,0 0 28px #256eff66}
+.birth{position:fixed;inset:0;background:#040813;z-index:100;display:grid;align-content:center;justify-items:center;gap:24px;pointer-events:none;animation:out .55s 1.65s forwards;color:white;letter-spacing:.45em}
+.birth canvas{position:absolute;inset:0;width:100%;height:100%}
+.birth .orb,.greeting .orb{font-size:54px;animation:rise .85s both}
+.birth strong{animation:rise .7s .42s both}
+@keyframes out{to{opacity:0;visibility:hidden}}
+@keyframes rise{from{opacity:0;transform:translateY(26px) scale(.88)}}
+.welcome{height:100%;overflow:auto;padding:0 5vw}
+.welcome>*{max-width:1240px;margin:auto}
+header{padding:16px 3%;border-bottom:1px solid var(--edge)}
+.welcome header{padding:20px 0}
+.hero{display:grid;grid-template-columns:49% 51%;align-items:center;padding:clamp(54px,7vw,125px) 0}
+.hero>div{z-index:1}
+.art{width:113%;max-width:none;margin-left:-8%;mask-image:radial-gradient(ellipse,#000 48%,transparent 72%);animation:float 7s infinite alternate ease-in-out}
+@keyframes float{to{transform:translateY(-13px)}}
+h1{font-size:clamp(42px,5.1vw,72px);line-height:1.04;margin:22px 0}
+em{font-style:normal;background:linear-gradient(108deg,#508bff,var(--blue));background-clip:text;color:transparent}
+h2{font-size:clamp(30px,3.4vw,48px);line-height:1.15;margin:14px 0 24px}
+small{font:12px "JetBrains Mono",monospace;color:var(--blue);letter-spacing:.06em}
+.hero p,.greeting p,footer,dialog p{color:var(--sub)}
+.hero p,.greeting p{font-size:18px;max-width:480px;margin-bottom:30px}
+.hero button{padding:15px 19px}
+.row{flex-wrap:wrap;margin:12px 0}
+.features,.suggest{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.suggest{grid-template-columns:repeat(4,1fr)}
+.zara :is(.features,.suggest) button{display:block;text-align:left;padding:20px;color:var(--sub);font-size:14px;border-radius:19px}
+.features svg{color:var(--blue);width:25px;height:25px}
+:is(.features,.suggest) strong{display:block;color:var(--ink);font-size:17px;margin:14px 0 6px}
+footer{text-align:center;padding:54px 0;font-size:13px}
+.workspace{display:grid;grid-template-columns:246px minmax(0,1fr);height:100%;grid-template-rows:100%}
+.collapsed .workspace{grid-template-columns:100%}
+.collapsed aside,nav{display:none}
+aside{background:var(--panel);border-right:1px solid var(--edge);overflow:auto;padding:16px}
+aside .logo{margin:0 8px 25px}
+.workspace aside button{border-color:transparent;background:none;width:100%;justify-content:start;color:var(--sub);margin:2px 0;text-align:left;overflow-wrap:anywhere}
+.workspace aside button:first-of-type{background:#185eff26;color:var(--blue);margin-bottom:14px}
+aside small{display:block;margin:24px 12px 10px}
+.room{display:flex;flex-direction:column;min-width:0}
+.room header button{padding:10px}
+.avatar{width:25px;height:25px;border-radius:50%;object-fit:cover}
+option,dialog{background:var(--panel);color:var(--ink)}
+.scroll{flex:1;overflow:auto}
+.conversation,.composer{width:min(94%,860px);margin:auto;padding:24px 0;overflow-wrap:anywhere}
+.greeting{text-align:center;padding-top:5vh}
+.greeting p{margin-inline:auto}
+.zara .suggest button{padding:12px;font-size:13px}
+.suggest img{width:100%;height:100px;object-fit:cover;border-radius:10px}
+.conversation section{margin-bottom:24px}
+.conversation p{white-space:pre-wrap}
+.user p{background:#1754c8;color:white;padding:12px 18px;border-radius:20px 20px 4px 20px;margin-left:auto;max-width:85%;width:fit-content}
+.assistant .logo{font-size:17px;margin-bottom:10px}
+.assistant .orb{font-size:16px}
+.composer{padding:10px;margin:12px auto 22px;background:var(--panel);border-radius:22px;box-shadow:0 10px 40px #0002}
+.composer:focus-within{border-color:#348aff}
+textarea{flex:1;min-width:0;resize:none;field-sizing:content;max-height:24dvh;padding:6px;outline:none;font-size:16px}
+.recording,.pulse,.skeleton{animation:blink 1s infinite alternate}
+@keyframes blink{to{opacity:.4}}
+.skeleton{height:60px;background:repeating-linear-gradient(transparent 0 10px,var(--edge) 10px 19px);margin:14px 0}
+.products{display:flex;overflow:auto;gap:14px;padding:10px 0}
+article{flex:0 0 min(270px,100%);padding:12px}
+article img,.blank{width:100%;height:170px;object-fit:contain;border-radius:10px;background:white;margin-bottom:12px}
+article a,article strong{color:var(--blue)}
+.products button{padding:9px}
+dialog{margin:auto;border-radius:24px;border:1px solid var(--edge);width:min(94%,760px);max-height:88dvh;padding:0 22px 24px}
+dialog::backdrop{background:#010613aa;backdrop-filter:blur(7px)}
+dialog header{position:sticky;top:0;background:var(--panel);padding-inline:0;margin-bottom:20px;z-index:1}
+dialog label,dialog>button,dialog input,dialog form>.cta{display:block;width:100%;margin:10px 0;text-transform:capitalize}
+dialog input{text-transform:none}
+.line{padding:12px 0;border-bottom:1px solid var(--edge)}
+.line img{width:60px}
+.line>div{flex:1}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:150px;padding:12px 20px;background:#1548aa;color:white;border-radius:16px;z-index:60;pointer-events:none}
+@media(max-width:849px){
+.workspace{grid-template-columns:100%}
+aside,.status{display:none}
+.collapsed aside{display:block;position:absolute;inset:66px auto 60px 0;width:255px;z-index:5;box-shadow:24px 0 60px #0005}
+nav{display:flex;justify-content:space-evenly;gap:2px;padding:6px 0 max(6px,env(safe-area-inset-bottom));background:var(--panel)}
+.room header{padding:10px 2%;gap:5px}
+.room header :is(button,select){padding:9px 6px}
+.room .logo{font-size:17px}
+.composer{gap:4px;margin:6px auto;padding:6px}
+.composer button{padding:9px}
+.suggest,.features{grid-template-columns:repeat(2,1fr);gap:8px}
+.greeting{padding-top:0}
+.suggest img{height:70px}
+.hero{grid-template-columns:1fr;padding:42px 0 20px}
+.art{width:100%;margin:auto}
+.hero h1{font-size:10vw}
+.welcome header{gap:5px}
+.welcome button{font-size:13px;padding:10px}
+.welcome .logo{font-size:18px;gap:6px}
+.zara .features button{padding:13px}
+.row input{max-width:100%}
 }
-
-/* ── Animations ── */
-@keyframes blink {
-  0%, 100% { opacity: 1; }
-  50%       { opacity: 0.4; }
-}
-@keyframes typingBounce {
-  0%, 60%, 100% { transform: translateY(0); opacity: 0.35; }
-  30%           { transform: translateY(-7px); opacity: 1; }
-}
-@keyframes fadeUp {
-  from { opacity: 0; transform: translateY(16px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-@keyframes iconPop {
-  from { opacity: 0; transform: scale(0.6) rotate(-10deg); }
-  to   { opacity: 1; transform: scale(1) rotate(0deg); }
-}
-@keyframes msgAppear {
-  from { opacity: 0; transform: translateY(6px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-@keyframes pulse-dot {
-  0%, 100% { transform: scale(1); opacity: 1; }
-  50%       { transform: scale(1.3); opacity: 0.7; }
-}
-@keyframes connector-fill {
-  from { transform: scaleY(0); }
-  to   { transform: scaleY(1); }
-}
-@keyframes shimmer {
-  0%   { background-position: -200% center; }
-  100% { background-position: 200% center; }
-}
-@keyframes float3d {
-  0% {
-    transform: perspective(600px) rotateX(0deg) rotateY(0deg);
-    box-shadow: 0 20px 40px rgba(123,47,255,0.30), 0 4px 12px rgba(255,215,0,0.15);
-  }
-  25% {
-    transform: perspective(600px) rotateX(6deg) rotateY(10deg);
-    box-shadow: -8px 25px 45px rgba(123,47,255,0.35), 4px 6px 16px rgba(255,215,0,0.20);
-  }
-  50% {
-    transform: perspective(600px) rotateX(0deg) rotateY(0deg);
-    box-shadow: 0 20px 40px rgba(123,47,255,0.30), 0 4px 12px rgba(255,215,0,0.15);
-  }
-  75% {
-    transform: perspective(600px) rotateX(-6deg) rotateY(-10deg);
-    box-shadow: 8px 15px 35px rgba(123,47,255,0.25), -4px 2px 10px rgba(255,215,0,0.10);
-  }
-  100% {
-    transform: perspective(600px) rotateX(0deg) rotateY(0deg);
-    box-shadow: 0 20px 40px rgba(123,47,255,0.30), 0 4px 12px rgba(255,215,0,0.15);
-  }
-}
-@keyframes pulse-ring {
-  0%   { transform: scale(0.8); opacity: 0.8; }
-  100% { transform: scale(1.6); opacity: 0; }
-}
-@keyframes slideInRight {
-  from { transform: translateX(100%); opacity: 0; }
-  to   { transform: translateX(0); opacity: 1; }
-}
-@keyframes gradientShift {
-  0%   { background-position: 0% 50%; }
-  50%  { background-position: 100% 50%; }
-  100% { background-position: 0% 50%; }
-}
-@keyframes checkPop {
-  0%   { transform: scale(0) rotate(-15deg); opacity: 0; }
-  60%  { transform: scale(1.2) rotate(5deg); opacity: 1; }
-  100% { transform: scale(1) rotate(0deg); opacity: 1; }
-}
-@keyframes trackLine {
-  from { transform: scaleY(0); transform-origin: top; }
-  to   { transform: scaleY(1); transform-origin: top; }
-}
-@keyframes floatLogo {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-4px); }
-}
-.animate-float-logo {
-  animation: floatLogo 2.5s ease-in-out infinite;
-}
-
-.animate-blink         { animation: blink 2s ease-in-out infinite; }
-.animate-typing-1      { animation: typingBounce 1.4s ease-in-out infinite; }
-.animate-typing-2      { animation: typingBounce 1.4s ease-in-out 0.2s infinite; }
-.animate-typing-3      { animation: typingBounce 1.4s ease-in-out 0.4s infinite; }
-.animate-fade-up       { animation: fadeUp 0.5s cubic-bezier(0.22,1,0.36,1) both; }
-.animate-icon-pop      { animation: iconPop 0.6s cubic-bezier(0.34,1.56,0.64,1) both; }
-.animate-spin-smooth   { animation: spin 0.8s linear infinite; }
-.animate-pulse-dot     { animation: pulse-dot 1.6s ease-in-out infinite; }
-.animate-connector     { animation: connector-fill 0.4s ease forwards; }
-.animate-3d            { 
-  animation: float3d 5s ease-in-out infinite; 
-  transform-style: preserve-3d;
-  transition: transform 0.4s cubic-bezier(0.25, 1, 0.5, 1), box-shadow 0.4s cubic-bezier(0.25, 1, 0.5, 1);
-}
-.animate-3d:hover      {
-  transform: perspective(600px) rotateX(12deg) rotateY(16deg) scale(1.06);
-  box-shadow: -15px 30px 60px rgba(123,47,255,0.48), 6px 8px 24px rgba(255,215,0,0.30);
-  animation-play-state: paused;
-}
-.animate-pulse-ring    { animation: pulse-ring 1.5s ease-out infinite; }
-.animate-slide-right   { animation: slideInRight 0.4s cubic-bezier(0.22,1,0.36,1) both; }
-.animate-gradient      { animation: gradientShift 4s ease infinite; background-size: 200% 200%; }
-.animate-check-pop     { animation: checkPop 0.5s cubic-bezier(0.34,1.56,0.64,1) both; }
-.animate-track-line    { animation: trackLine 0.6s ease-out both; }
-.animate-shimmer       { animation: shimmer 2s linear infinite; }
-
-/* ── Scrollbars ── */
-.scrollbar-hide { scrollbar-width: none; }
-.scrollbar-hide::-webkit-scrollbar { display: none; }
-.scrollbar-thin { scrollbar-width: thin; scrollbar-color: rgba(0,0,0,0.1) transparent; }
-.scrollbar-thin::-webkit-scrollbar       { width: 4px; }
-.scrollbar-thin::-webkit-scrollbar-track { background: transparent; }
-.scrollbar-thin::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.1); border-radius: 4px; }
-
-/* ── Glass utility ── */
-.glass {
-  background: rgba(255,255,255,0.75);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-}
-.glass-warm {
-  background: rgba(245,239,230,0.85);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-}
-
-/* ── Gradient text ── */
-.text-gradient {
-  background: linear-gradient(135deg, #E8772E, #F5A44A, #FFD580);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
-
-/* ── Shimmer skeleton ── */
-.skeleton {
-  background: linear-gradient(90deg, rgba(0,0,0,0.04) 25%, rgba(0,0,0,0.08) 50%, rgba(0,0,0,0.04) 75%);
-  background-size: 200% 100%;
-  animation: shimmer 1.5s linear infinite;
-}
-
-/* ── Noscroll body ── */
-html, body { overflow: hidden; height: 100%; }
-
-/* ── SINHALA FONT SUPPORT ── */
-/* All text uses Noto Sans Sinhala first for proper Unicode rendering */
-* {
-  font-family: 'Noto Sans Sinhala', 'Nunito', 'Inter', 'Outfit', sans-serif;
-}
-
-/* Sinhala text needs more line height to prevent character clipping */
-p, span, div, button, input, textarea, h1, h2, h3, h4, h5, h6 {
-  font-family: 'Noto Sans Sinhala', 'Nunito', 'Inter', 'Outfit', sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
-
-/* Extra line height for Sinhala script rendering */
-.sinhala-text,
-:lang(si) {
-  font-family: 'Noto Sans Sinhala', sans-serif !important;
-  line-height: 1.9 !important;
-  letter-spacing: 0.02em;
-}
-
-/* Chat message bubbles — ensure Sinhala renders correctly */
-.chat-bubble {
-  font-family: 'Noto Sans Sinhala', 'Nunito', 'Inter', sans-serif;
-  line-height: 1.75;
-  word-break: break-word;
-  overflow-wrap: break-word;
-}
+@media(prefers-reduced-motion:reduce){.zara *{animation:none!important;transition:none!important}.birth{display:none}}
