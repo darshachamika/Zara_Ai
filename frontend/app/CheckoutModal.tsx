@@ -342,7 +342,7 @@ export default function CheckoutModal({ cart, onClose, onConfirm, paymentLink, o
                     <input
                       type="date"
                       className={`${inputBase} border-white/10 focus:border-yellow-400 focus:ring-yellow-400/20`}
-                      style={{ backgroundColor: '#1A0A2E', color: 'white', scheme: 'dark' }}
+                      style={{ backgroundColor: '#1A0A2E', color: 'white', colorScheme: 'dark' }}
                       value={details.date}
                       min={new Date(Date.now() + 86400000).toISOString().split('T')[0]}
                       onChange={e => set('date', e.target.value)}
