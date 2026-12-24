@@ -47,8 +47,8 @@ if nvidia_key:
         api_key=nvidia_key, timeout=45, max_retries=0,
         base_url="https://integrate.api.nvidia.com/v1"
     )
-    model_name = "deepseek-ai/deepseek-v4-pro"
-    print(f"Using NVIDIA DeepSeek: {model_name}")
+    model_name = os.getenv("NVIDIA_MODEL") or "nvidia/nemotron-3-super-120b-a12b"
+    print(f"Using NVIDIA model: {model_name}")
 else:
     print("WARNING: NVIDIA_API_KEY not found")
 
@@ -527,35 +527,25 @@ REMEMBER: Customer is writing in English. Reply in warm, natural English like a 
         response_message = None
 
         for loop_i in range(3):
-            try:
-                current_tools = None if tool_calls_made else openai_tools
-                extra = {"tools": current_tools, "tool_choice": "auto"} if current_tools else {}
-                t_llm = _time.time()
-                resp = client.chat.completions.create(
-                    model=curr_model,
-                    messages=history,
-                    max_tokens=512,
-                    temperature=0.7,
-                    top_p=0.9,
-                    extra_body={"chat_template_kwargs": {"thinking": False}},
-                    **extra
-                )
-                print(f"[TIMING] LLM call #{loop_i+1} took {_time.time()-t_llm:.1f}s")
-            except Exception as e:
-                err = str(e).lower()
-                if curr_model == model_name:
-                    print(f"DeepSeek v4 Pro failed, retrying without tools: {e}")
-                    curr_model = model_name  # stay on same model, drop tools
+            current_tools = None if tool_calls_made else openai_tools
+            extra = {"tools": current_tools, "tool_choice": "auto"} if current_tools else {}
+            for candidate in dict.fromkeys([curr_model, "qwen/qwen3.5-397b-a17b", "nvidia/nemotron-3-nano-30b-a3b"]):
+                try:
                     resp = client.chat.completions.create(
-                        model=curr_model,
-                        messages=history,
-                        max_tokens=512,
-                        temperature=0.7,
-                        top_p=0.9,
-                        extra_body={"chat_template_kwargs": {"thinking": False}},
+                        model=candidate, messages=history, max_tokens=1536,
+                        temperature=0.3,
+                        extra_body={"chat_template_kwargs": {"enable_thinking": False}},
+                        **extra
                     )
-                else:
-                    raise e
+                    curr_model = candidate
+                    break
+                except Exception as exc:
+                    status = getattr(exc, "status_code", None)
+                    print(f"Model {candidate}: {status or type(exc).__name__}", flush=True)
+                    if status not in (400, 404, 410, 422, 503):
+                        raise
+            else:
+                return jsonify(error="Shopping assistant temporarily unavailable. Please try later."), 503
 
             response_message = resp.choices[0].message
             tool_calls = response_message.tool_calls
@@ -613,7 +603,7 @@ REMEMBER: Customer is writing in English. Reply in warm, natural English like a 
                     max_tokens=512,
                     temperature=0.7,
                     top_p=0.9,
-                    extra_body={"chat_template_kwargs": {"thinking": False}},
+                    extra_body={"chat_template_kwargs": {"enable_thinking": False}},
                 )
                 final_text = fr.choices[0].message.content
             except Exception as e:
