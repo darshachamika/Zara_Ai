@@ -47,7 +47,7 @@ if nvidia_key:
         api_key=nvidia_key, timeout=45, max_retries=0,
         base_url="https://integrate.api.nvidia.com/v1"
     )
-    model_name = os.getenv("NVIDIA_MODEL") or "nvidia/nemotron-3-super-120b-a12b"
+    model_name = os.getenv("NVIDIA_MODEL") or "nvidia/nemotron-3.5-lightning-30b-a3b"
     print(f"Using NVIDIA model: {model_name}")
 else:
     print("WARNING: NVIDIA_API_KEY not found")
@@ -61,7 +61,7 @@ def candidates():
     if time.monotonic() - _discovered_at > 900 or not _active_models:
         try:
             available = [m.id for m in client.with_options(timeout=8).models.list().data]
-            families = ("deepseek-ai/deepseek-v", "qwen/qwen", "nvidia/nemotron", "moonshotai/kimi", "z-ai/glm", "minimaxai/minimax", "meta/llama", "openai/gpt-oss", "mistralai/mistral")
+            families = ("nvidia/nemotron", "z-ai/glm", "minimaxai/minimax", "deepseek-ai/deepseek-v", "qwen/qwen", "moonshotai/kimi", "meta/llama", "openai/gpt-oss", "mistralai/mistral")
             usable = sorted([name for name in available if name.lower().startswith(families)
                              and not re.search("embed|vision|reward|rerank|guard|safety|audio|coder|instruct-1b|video|vl-|nano-vl|parse|ocr|translate|math",name.lower())], reverse=True)
             choices = [name for prefix in families for name in [next((m for m in usable if m.lower().startswith(prefix)),None)] if name]
@@ -550,10 +550,10 @@ REMEMBER: Customer is writing in English. Reply in warm, natural English like a 
         for loop_i in range(3):
             current_tools = None if tool_calls_made else openai_tools
             extra = {"tools": current_tools, "tool_choice": "auto"} if current_tools else {}
-            for candidate in dict.fromkeys([curr_model, *models]):
+            for candidate in list(dict.fromkeys([curr_model, *models]))[:3]:
                 try:
                     resp = client.chat.completions.create(
-                        model=candidate, messages=history, max_tokens=1536,
+                        model=candidate, messages=history, max_tokens=1024, timeout=14,
                         temperature=0.3,
                         extra_body={"chat_template_kwargs": {"enable_thinking": False}},
                         **extra
@@ -565,7 +565,7 @@ REMEMBER: Customer is writing in English. Reply in warm, natural English like a 
                 except Exception as exc:
                     status = getattr(exc, "status_code", None)
                     print(f"Model {candidate}: {status or type(exc).__name__}", flush=True)
-                    if status not in (400, 404, 410, 422, 503):
+                    if status not in (400, 404, 410, 422, 502, 503, 504) and type(exc).__name__ not in ("APITimeoutError","APIConnectionError"):
                         raise
             else:
                 return jsonify(error="Shopping assistant temporarily unavailable. Please try later."), 503
@@ -611,6 +611,13 @@ REMEMBER: Customer is writing in English. Reply in warm, natural English like a 
                 tool_calls_made.append({"tool": tool_name, "args": tool_args, "result_preview": result_str[:300], "raw_result": str(result)[:60000] if tool_name in ("kapruka_search_products","kapruka_get_product",guards.CREATE) else result_str})
                 history.append({"role": "tool", "tool_call_id": tc.id, "name": tool_name, "content": result_str})
 
+            if not checkout and len(tool_calls_made)==1 and tool_calls_made[0]["tool"]=="kapruka_search_products":
+                try:
+                    products = json.loads(tool_calls_made[0]["raw_result"])
+                    if products and not (isinstance(products,dict) and products.get("error")) and re.search(r'"(?:price_lkr|price|selling_price)"\s*:', tool_calls_made[0]["raw_result"]):
+                        return jsonify(reply={"english":"Here are the Kapruka results. Check availability and delivery before ordering.","sinhala":"මෙන්න කප්රුක සෙවුම් ප්‍රතිඵල. ඇණවුමට පෙර ලබා ගත හැකි බව සහ බෙදාහැරීම පරීක්ෂා කරන්න.","singlish":"Menna Kapruka results. Order karanna kalin stock saha delivery check karanna."}[lang], tool_calls=tool_calls_made)
+                except (ValueError, KeyError):
+                    pass
             if checkout:
                 break
         print(f"[TIMING] total chat processing: {_time.time()-t0:.1f}s")
