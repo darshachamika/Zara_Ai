@@ -131,6 +131,44 @@ TOOL_DESCRIPTIONS = {
 }
 
 
+def product_rows(raw, query):
+    rows = []
+    wireless = bool(re.search(r"\b(wireless|bluetooth)\b", query, re.I))
+    def walk(obj):
+        if isinstance(obj,list):
+            for item in obj:
+                walk(item)
+        elif isinstance(obj,dict):
+            d = {re.sub('[^a-z0-9]', '', k.lower()):v for k,v in obj.items()}
+            name = d.get("name") or d.get("productname") or d.get("title") or d.get("producttitle")
+            price = next((d[k] for k in ("pricelkr","sellingprice","price","lkrprice","unitprice","amount","pricers","lkr","priceinlkr","localprice") if k in d), None)
+            if isinstance(price,dict):
+                price = price.get("lkr") or price.get("amount") or price.get("value")
+            if isinstance(name,str) and price is not None:
+                match = re.search(r'\d+(?:\.\d+)?',str(price).replace(',',''))
+                if not match or not 0<float(match[0])<1e9:
+                    return
+                if wireless and (not re.search(r'wireless|bluetooth|\btws\b',name,re.I) or re.search(r'\bwired\b',name,re.I)):
+                    return
+                row = dict(obj,name=name,price_lkr=float(match[0]))
+                for src,dst in [('productid','product_id'),('productcode','code'),('imageurl','image_url'),('producturl','product_url'),('instock','in_stock')]:
+                    if src in d:
+                        row[dst]=d[src]
+                rows.append(row)
+            else:
+                for v in obj.values():
+                    walk(v)
+        elif isinstance(obj,str) and obj.strip().startswith(('[','{')):
+            try:
+                walk(json.loads(obj))
+            except ValueError:
+                pass
+    walk(raw)
+    if not rows:
+        print("Catalog fields", re.findall(r'"([A-Za-z_]{2,32})"\s*:',str(raw))[:23],flush=True)
+    return rows[:20]
+
+
 def detect_language(text: str) -> str:
     """Detect if text is Sinhala script, Singlish, or English"""
     # Check for Sinhala unicode characters
@@ -315,7 +353,9 @@ async def call_mcp_tools_batch(calls: list[tuple[str, dict]]) -> list[str]:
                             continue  # Already resolved
                         try:
                             result = await session.call_tool(tool_name, tool_args)
-                            if result.content:
+                            if tool_name=="kapruka_search_products" and getattr(result,"structuredContent",None):
+                                results[idx]=json.dumps(result.structuredContent,ensure_ascii=False)
+                            elif result.content:
                                 results[idx] = result.content[0].text if hasattr(result.content[0], 'text') else str(result.content[0])
                             else:
                                 results[idx] = "No result"
@@ -536,7 +576,7 @@ REMEMBER: Customer is writing in English. Reply in warm, natural English like a 
         if checkout:
             system = "Use kapruka_create_order once for the explicitly reviewed items and customer details. Never invent missing data."
         else:
-            system += " Orders require the app checkout. Never say payment or an order succeeded in chat."
+            system += " Respect explicit constraints. For wireless searches only offer items whose titles explicitly state wireless, Bluetooth or TWS. Never offer wired substitutes. When none qualify, say so. Orders require the app checkout. Never say payment or an order succeeded in chat."
         # Build history
         history = [{"role": "system", "content": system}]
         for m in messages:
@@ -607,6 +647,10 @@ REMEMBER: Customer is writing in English. Reply in warm, natural English like a 
                 batch_results = [f"Tool error: {e}"] * len(batch_calls)
 
             for (tc, tool_name, tool_args), result in zip(batch_meta, batch_results):
+                if tool_name=="kapruka_search_products":
+                    rows = product_rows(result,last_user_msg)
+                    if rows:
+                        result=json.dumps(rows,ensure_ascii=False)
                 result_str = str(result)[:1500]
                 tool_calls_made.append({"tool": tool_name, "args": tool_args, "result_preview": result_str[:300], "raw_result": str(result)[:60000] if tool_name in ("kapruka_search_products","kapruka_get_product",guards.CREATE) else result_str})
                 history.append({"role": "tool", "tool_call_id": tc.id, "name": tool_name, "content": result_str})
@@ -614,7 +658,7 @@ REMEMBER: Customer is writing in English. Reply in warm, natural English like a 
             if not checkout and len(tool_calls_made)==1 and tool_calls_made[0]["tool"]=="kapruka_search_products":
                 try:
                     products = json.loads(tool_calls_made[0]["raw_result"])
-                    if products and not (isinstance(products,dict) and products.get("error")) and re.search(r'"(?:price_lkr|price|selling_price)"\s*:', tool_calls_made[0]["raw_result"]):
+                    if isinstance(products,list) and products and "price_lkr" in products[0] and re.search(r'"(?:price_lkr|price|selling_price)"\s*:', tool_calls_made[0]["raw_result"]):
                         return jsonify(reply={"english":"Here are the Kapruka results. Check availability and delivery before ordering.","sinhala":"මෙන්න කප්රුක සෙවුම් ප්‍රතිඵල. ඇණවුමට පෙර ලබා ගත හැකි බව සහ බෙදාහැරීම පරීක්ෂා කරන්න.","singlish":"Menna Kapruka results. Order karanna kalin stock saha delivery check karanna."}[lang], tool_calls=tool_calls_made)
                 except (ValueError, KeyError):
                     pass
