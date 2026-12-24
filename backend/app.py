@@ -52,6 +52,26 @@ if nvidia_key:
 else:
     print("WARNING: NVIDIA_API_KEY not found")
 
+import time
+_active_models = []
+_discovered_at = 0
+
+def candidates():
+    global _active_models, _discovered_at
+    if time.monotonic() - _discovered_at > 900 or not _active_models:
+        try:
+            available = [m.id for m in client.with_options(timeout=8).models.list().data]
+            families = ("deepseek-ai/deepseek-v", "qwen/qwen", "nvidia/nemotron", "moonshotai/kimi", "z-ai/glm", "minimaxai/minimax", "meta/llama", "openai/gpt-oss", "mistralai/mistral")
+            usable = sorted([name for name in available if name.lower().startswith(families)
+                             and not re.search("embed|vision|reward|rerank|guard|safety|audio|coder|instruct-1b|video|vl-|nano-vl|parse|ocr|translate|math",name.lower())], reverse=True)
+            choices = [name for prefix in families for name in [next((m for m in usable if m.lower().startswith(prefix)),None)] if name]
+            _active_models = list(dict.fromkeys(([model_name] if model_name in available else []) + choices + usable))
+            _discovered_at = time.monotonic()
+            print("NVIDIA choices", _active_models[:10], flush=True)
+        except Exception as exc:
+            print("Model discovery failed", type(exc).__name__, flush=True)
+    return _active_models[:7] or [model_name]
+
 KAPRUKA_MCP_URL = "https://mcp.kapruka.com/mcp"
 
 SYSTEM_PROMPT = """You are Zara, a warm and friendly shopping assistant at Kapruka.com — Sri Lanka's favourite online gift shop. You talk like a real person, NOT like a chatbot or AI.
@@ -449,7 +469,7 @@ def clean_reply(text: str) -> str:
 
 @app.route("/api/health", methods=["GET"])
 def health():
-    return jsonify({"status": "ok", "message": f"Zara running with {model_name}! 🛍️"})
+    return jsonify({"status": "ok", "message": f"Zara running with {_active_models[0] if _active_models else 'NVIDIA'}! 🛍️"})
 
 
 @app.route("/api/tools", methods=["GET"])
@@ -523,13 +543,14 @@ REMEMBER: Customer is writing in English. Reply in warm, natural English like a 
             history.append({"role": "assistant" if m["role"] == "assistant" else "user", "content": m["content"]})
 
         tool_calls_made = []
-        curr_model = model_name
+        models = candidates()
+        curr_model = models[0]
         response_message = None
 
         for loop_i in range(3):
             current_tools = None if tool_calls_made else openai_tools
             extra = {"tools": current_tools, "tool_choice": "auto"} if current_tools else {}
-            for candidate in dict.fromkeys([curr_model, "qwen/qwen3.5-397b-a17b", "nvidia/nemotron-3-nano-30b-a3b"]):
+            for candidate in dict.fromkeys([curr_model, *models]):
                 try:
                     resp = client.chat.completions.create(
                         model=candidate, messages=history, max_tokens=1536,
@@ -537,6 +558,8 @@ REMEMBER: Customer is writing in English. Reply in warm, natural English like a 
                         extra_body={"chat_template_kwargs": {"enable_thinking": False}},
                         **extra
                     )
+                    if candidate in _active_models:
+                        _active_models[:] = [candidate] + [m for m in _active_models if m != candidate]
                     curr_model = candidate
                     break
                 except Exception as exc:
