@@ -28,7 +28,7 @@ graph TD
     MCP <--> Kapruka[Kapruka Database & APIs]
 ```
 
-- **Frontend**: Next.js 14, Tailwind CSS, Framer Motion, Web Speech API.
+- **Frontend**: Next.js 16, Tailwind CSS, Framer Motion, Web Speech API.
 - **Backend**: Flask (threaded WSGI Server), `mcp` SDK, Python-dotenv.
 - **LLM Engine**: DeepSeek-v4-pro via NVIDIA API (with tool call execution).
 - **Tool Protocol**: Model Context Protocol (HTTP Streamable client).
@@ -39,7 +39,7 @@ graph TD
 
 ### 1. Prerequisites
 - Python 3.10+
-- Node.js 18+
+- Node.js 22 LTS
 
 ### 2. Backend Setup
 1. Navigate to the `backend` directory:
@@ -86,6 +86,29 @@ graph TD
    npm run dev
    ```
    *Open `http://localhost:3000` in your browser.*
+
+---
+
+## Hosting Zara
+
+Use the existing Next.js App Router in `frontend/app/` and the TypeScript configuration in `frontend/next.config.ts`.
+
+### Render web service
+
+- Root directory — `backend`
+- Build command — `pip install -r requirements.txt`
+- Start command — `gunicorn --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 120 app:app`
+- Health check path — `/api/health`
+- Set `NVIDIA_API_KEY` in the service environment. Keep the key out of Git and the frontend. See [backend/.env.example](backend/.env.example).
+
+### Vercel project
+
+- Root directory — `frontend`
+- Framework — Next.js
+- Set `NEXT_PUBLIC_BACKEND_URL` to the Render service's HTTPS origin without a trailing slash or `/api`. See [frontend/.env.example](frontend/.env.example).
+- Build with `npm run build`. Redeploy if the public backend URL changes.
+
+Check the backend health endpoint, then test a product search from the frontend. Before enabling public traffic, restrict CORS to your frontend origins and apply API usage limits.
 
 ---
 
